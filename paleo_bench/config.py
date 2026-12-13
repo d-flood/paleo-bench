@@ -117,6 +117,10 @@ def load_config(path: "str | Path") -> BenchConfig:
         if "id" not in m:
             raise ConfigError("Each [[models]] entry requires an 'id' field")
         label = m.get("label", m["id"])
+        if "gemini-4-argon" in m["id"]:
+            raise ConfigError(
+                f"Model '{label}' uses Gemini 4 Argon, which Google reroutes to other models"
+            )
         open_weights = m.get("open_weights", False)
         if not isinstance(open_weights, bool):
             raise ConfigError(
