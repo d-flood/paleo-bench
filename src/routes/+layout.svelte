@@ -15,7 +15,6 @@
 
   const pages = [
     { href: resolve('/'), name: 'Results' },
-    { href: resolve('graphs'), name: 'Graphs' },
     { href: resolve('transcriptions'), name: 'Viewer' }
   ];
 
@@ -31,7 +30,6 @@
 
   const current = (href: string) =>
     page.url.pathname.replace(/\/$/, '') === href.replace(/\/$/, '');
-  const home = $derived(page.route.id === '/');
   const wide = $derived(current(resolve('transcriptions')));
 
   const CARD_ALT =
@@ -103,8 +101,7 @@
   <main>
     {#if !wide}
       <div class="run">
-        Benchmark v2 · {summary.models.length} configs · {summary.samples
-          .length}{#if !home}{' '}{summary.groups.join(' and ')}{/if} folios · {runDate}
+        Benchmark v2 · {summary.models.length} configs · {summary.samples.length} folios · {runDate}
       </div>
     {/if}
     {@render children()}
@@ -112,12 +109,12 @@
 
   <footer class="pagefoot">
     <ul class="points">
-      <li>Score: 100 minus character error rate, rounded down, minimum 0</li>
+      <li>Character accuracy is 100% minus mean character error rate, with a minimum of 0%.</li>
       <li>Scoring ignores accents, punctuation and capitals</li>
       <li>Every sigma form counts as σ; ϑ, ϐ and similar variants as their usual letters</li>
       <li>ϛ, ȣ and ϗ count as στ, ου and και</li>
       <li>Latin or Cyrillic look-alikes inside Greek words count as Greek</li>
-      <li>Means skip failed folios</li>
+      <li>Means skip failed folios by default.</li>
       <li>
         Committee transcription keeps rubrics on GA L60 and GA L587 but omits a faded one on GA
         L2010
@@ -262,11 +259,11 @@
     .nav {
       grid-column: 1/-1;
       grid-row: 2;
-      justify-content: space-between;
-      gap: 0;
+      gap: 4px;
       padding-bottom: 6px;
     }
     .nav a {
+      flex: 1;
       padding: 0 clamp(6px, 2vw, 18px);
       font-size: 0.84rem;
       height: 40px;

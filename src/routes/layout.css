@@ -231,34 +231,6 @@ select {
   background: var(--tint);
 }
 
-.mk {
-  display: inline-grid;
-  place-items: center;
-  min-width: 2rem;
-  height: 1.6rem;
-  padding: 0 0.2rem;
-  border: 1.5px solid transparent;
-  border-radius: 50%;
-  font-variant-numeric: tabular-nums;
-  text-decoration: none;
-}
-
-.mk.lo {
-  border-color: var(--pen);
-  color: var(--pen);
-  transform: rotate(-7deg);
-}
-
-.mk.na {
-  color: var(--faint);
-}
-
-.ab {
-  font-family: var(--f-script);
-  font-style: italic;
-  color: var(--pen);
-}
-
 .tip {
   position: absolute;
   z-index: 5;
