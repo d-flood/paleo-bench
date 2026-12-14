@@ -4,7 +4,7 @@ Static SvelteKit site for viewing benchmark output stored in `static/results-v2.
 
 At build/dev startup, `scripts/split-results-for-site.mjs` derives lightweight site artifacts:
 
-- `static/site-data/summary.json`: models, folios and per-folio metrics for the results and graphs pages
+- `static/site-data/summary.json`: models, folios and per-folio metrics for the Results page and its graphs
 - `static/site-data/folio/*.json`: ground truth and every model's transcription for one folio, loaded by the image & transcription page
 
 Scoring strips accents and punctuation, ignores capitalization, reads every sigma form as σ, folds Greek letter variants (ϑ, ϐ, ϰ, ϱ, ϕ, ϖ, ϵ) to their usual forms, expands ϛ, ȣ and ϗ to στ, ου and και, and maps Latin or Cyrillic look-alike letters inside Greek words to Greek. Stored transcriptions keep their original case and sigma forms. Mark a sample with `microfilm = true` in the config to report it separately from colour images.

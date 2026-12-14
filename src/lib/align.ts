@@ -82,6 +82,41 @@ export interface CharPart {
   gt: string;
 }
 
+export interface WordDifferences {
+  words: number[];
+  gaps: number[];
+  count: number;
+}
+
+export function wordDifferences(parts: CharPart[]): WordDifferences {
+  const text = parts.map((part) => part.gt).join('');
+  const words = new Set<number>();
+  const gaps = new Set<number>();
+  let word = 0;
+  let offset = 0;
+  for (const { type, gt, pred } of parts) {
+    if (type !== 'eq' && !gt) {
+      const before = text[offset - 1]?.trim();
+      const after = text[offset]?.trim();
+      if ((!before || !after) && pred.includes(' ')) {
+        gaps.add(after ? word : word + 1);
+      } else {
+        words.add(word);
+      }
+    }
+    for (const char of gt) {
+      if (char === ' ') {
+        word++;
+        if (type !== 'eq' && gt === ' ') gaps.add(word);
+      } else if (type !== 'eq') {
+        words.add(word);
+      }
+    }
+    offset += gt.length;
+  }
+  return { words: [...words], gaps: [...gaps], count: word + 1 };
+}
+
 interface KeyChar {
   d: string;
   k: string;

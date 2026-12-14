@@ -6,14 +6,13 @@
     kind: 'cost' | 'time';
     total: number;
     cerLimit?: number;
-    fam: string;
     line: boolean;
     pin: number | null;
     hov: number | null;
     onpick: (i: number) => void;
   }
 
-  let { rows, kind, cerLimit, total, fam, line, pin, hov = $bindable(), onpick }: Props = $props();
+  let { rows, kind, cerLimit, total, line, pin, hov = $bindable(), onpick }: Props = $props();
 
   let width = $state(600);
   const W = $derived(Math.max(240, Math.round(width)));
@@ -39,7 +38,7 @@
       title: 'Total cost, log scale',
       low: '← cheaper',
       high: 'pricier →',
-      get: (r: Row) => (r.m.cost > 0 ? r.m.cost : null)
+      get: (r: Row) => (r.cost > 0 ? r.cost : null)
     },
     time: {
       ticks: [
@@ -54,13 +53,13 @@
       title: 'Total time, log scale',
       low: '← faster',
       high: 'slower →',
-      get: (r: Row) => (r.m.latency > 0 ? r.m.latency : null)
+      get: (r: Row) => (r.latency > 0 ? r.latency : null)
     }
   } as const;
 
   const ax = $derived(AXES[kind]);
   const horizontal = $derived.by(() => {
-    const vals = rows.flatMap((r) => (r.std.cer == null ? [] : (ax.get(r) ?? [])));
+    const vals = rows.flatMap((r) => (r.cer == null ? [] : (ax.get(r) ?? [])));
     const lo = vals.length ? Math.min(...vals) / 1.5 : 1;
     const hi = vals.length ? Math.max(...vals) * 1.5 : 10;
     const pixelsPerDecade = PW / Math.log10(hi / lo);
@@ -75,7 +74,7 @@
     };
   });
   const vertical = $derived.by(() => {
-    const rates = rows.flatMap((r) => r.std.cer ?? []);
+    const rates = rows.flatMap((r) => r.cer ?? []);
     const high = cerLimit ?? Math.max(1, ...rates);
     const low = Math.min(cerLimit ? 0.015 : 0.01, ...rates);
     if (low === 0) {
@@ -120,27 +119,22 @@
     front: boolean;
   }
 
-  const dim = (r: Row) => fam !== 'all' && family(r.m) !== fam;
-
   const pts = $derived.by(() => {
     const list: Point[] = rows
-      .filter((r) => r.std.cer != null && ax.get(r) != null)
-      .map((r) => ({ r, x: X(ax.get(r)!), y: Y(r.std.cer!), front: false }))
-      .sort((a, b) => ax.get(a.r)! - ax.get(b.r)! || a.r.std.cer! - b.r.std.cer!);
+      .filter((r) => r.cer != null && ax.get(r) != null)
+      .map((r) => ({ r, x: X(ax.get(r)!), y: Y(r.cer!), front: false }))
+      .sort((a, b) => ax.get(a.r)! - ax.get(b.r)! || a.r.cer! - b.r.cer!);
     let best = Infinity;
     for (const p of list) {
-      p.front = p.r.std.cer! < best;
-      if (p.front) best = p.r.std.cer!;
+      p.front = p.r.cer! < best;
+      if (p.front) best = p.r.cer!;
     }
     return list;
   });
   const front = $derived(pts.filter((p) => p.front));
   const at = $derived(new Map(pts.map((p) => [p.r.i, p])));
   const drawn = $derived(
-    [...pts].sort(
-      (a, b) =>
-        Number(!dim(a.r)) - Number(!dim(b.r)) || Number(line && a.front) - Number(line && b.front)
-    )
+    [...pts].sort((a, b) => Number(line && a.front) - Number(line && b.front))
   );
   const step = $derived.by(() => {
     if (!front.length) return '';
@@ -192,12 +186,12 @@
     const pinned = pin == null ? null : at.get(pin);
     const wanted = (cerLimit ? pts : front)
       .filter((p) => p !== pinned)
-      .sort((a, b) => a.r.std.cer! - b.r.std.cer!);
+      .sort((a, b) => a.r.cer! - b.r.cer!);
     if (pinned) wanted.unshift(pinned);
     const out: { i: number; text: string; x: number; y: number; anchor: string }[] = [];
     for (const p of wanted) {
       let text = shortName(p.r.m.label);
-      if (cerLimit && W >= 900) text += ' · ' + pct(p.r.std.cer, 2);
+      if (cerLimit && W >= 900) text += ' · ' + pct(p.r.cer, 2);
       if (cerLimit && W < 540)
         text = text
           .replace(/^(Gemini|GPT)[ -][\d.]+ /, '')
@@ -225,7 +219,7 @@
     return out;
   });
 
-  const amount = (r: Row) => (kind === 'cost' ? fmtCost(r.m.cost) : fmtTime(r.m.latency, true));
+  const amount = (r: Row) => (kind === 'cost' ? fmtCost(r.cost) : fmtTime(r.latency, true));
   const tipPoint = $derived(hov == null ? null : (at.get(hov) ?? null));
 </script>
 
@@ -266,7 +260,6 @@
         class="dot"
         class:fr={line && p.front}
         class:hollow={p.r.absent > 0}
-        class:dim={dim(p.r)}
         style:--c={familyColor(family(p.r.m))}
         cx={p.x}
         cy={p.y}
@@ -274,9 +267,7 @@
       />
     {/each}
     {#each labels as l (l.i)}
-      <text class="lb" class:dim={dim(at.get(l.i)!.r)} x={l.x} y={l.y} text-anchor={l.anchor}
-        >{l.text}</text
-      >
+      <text class="lb" x={l.x} y={l.y} text-anchor={l.anchor}>{l.text}</text>
     {/each}
     {#each [pin, hov !== pin ? hov : null] as i, k (k)}
       {@const p = i == null ? null : at.get(i)}
@@ -292,9 +283,9 @@
         r="12"
         tabindex="0"
         role="button"
-        aria-label="{p.r.m.label}, {family(p.r.m)}, mean CER {pct(p.r.std.cer, 2)}, {amount(
+        aria-label="{p.r.m.label}, {family(p.r.m)}, mean CER {pct(p.r.cer, 2)}, {amount(
           p.r
-        )} for all folios"
+        )} for {total} folios"
         onpointerenter={() => (hov = p.r.i)}
         onpointerleave={() => (hov = null)}
         onfocus={() => (hov = p.r.i)}
@@ -318,8 +309,8 @@
     >
       <b>{r.m.label}</b><br />
       {who(r.m)}{r.m.openWeights ? ', open weight' : ''}<br />
-      Mean CER {pct(r.std.cer, 2)}, {r.sat} of {total} run<br />
-      {r.m.cost > 0 ? fmtCost(r.m.cost) : 'No cost recorded'}, {fmtTime(r.m.latency, true)}
+      Mean CER {pct(r.cer, 2)}, {r.sat} of {total} run<br />
+      {r.cost > 0 ? fmtCost(r.cost) : 'No cost recorded'}, {fmtTime(r.latency, true)}
     </div>
   {/if}
 </div>
@@ -411,10 +402,6 @@
   .hit:focus-visible {
     stroke: var(--ink);
     stroke-width: 2;
-  }
-
-  .dim {
-    opacity: 0.15;
   }
 
   .tip {

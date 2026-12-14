@@ -2,7 +2,7 @@ import { canvasId, folioManifest } from '../src/lib/iiif.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { compareLines } from '../src/lib/align.ts';
+import { compareLines, wordDifferences } from '../src/lib/align.ts';
 import { lineAt, lineRegions } from '../src/lib/regions.ts';
 
 test('score equivalent Greek forms as matches', () => {
@@ -24,6 +24,18 @@ test('align merged lines without counting column headings', () => {
   );
 });
 
+test('locate differences in committee words and at their boundaries', () => {
+  const locate = (model) => wordDifferences(compareLines('α βγ', model).lines[0].parts);
+  assert.deepEqual(locate('α βγ'), { words: [], gaps: [], count: 2 });
+  assert.deepEqual(locate('α γβ').words, [1]);
+  assert.deepEqual(locate('α β γ').words, [1]);
+  assert.deepEqual(locate('α').words, [1]);
+  assert.deepEqual(locate('').words, [0, 1]);
+  assert.deepEqual(locate('αβγ').gaps, [1]);
+  assert.deepEqual(locate('α δε βγ').gaps, [1]);
+  assert.deepEqual(locate('χ α βγ τ').gaps, [0, 2]);
+});
+
 test('map each reference line to its own tappable region on the correct page', () => {
   const read = (path) =>
     JSON.parse(
@@ -36,8 +48,21 @@ test('map each reference line to its own tappable region on the correct page', (
     const { gt } = read('folio/' + sample.id);
     const { lines } = compareLines(gt, gt);
     assert.equal(regions.length, lines.length, key);
-    regions.forEach(({ x, y, width, height, rise }, i) => {
+    assert.ok(
+      regions.some((line) => line.wordEdges.length),
+      key
+    );
+    regions.forEach(({ x, y, width, height, rise, wordEdges }, i) => {
       assert.ok(x >= page.x && x + width <= page.x + page.width, key);
+      if (wordEdges.length) {
+        const text = lines[i].parts.map((part) => part.gt).join('');
+        assert.equal(wordEdges.length, text.split(' ').length + 1, key + ' line ' + (i + 1));
+        assert.ok(
+          wordEdges.every((v, j) => !j || v > wordEdges[j - 1]),
+          key
+        );
+        assert.ok(x + wordEdges[0] >= page.x && x + wordEdges.at(-1) <= page.x + page.width, key);
+      }
       for (const t of [0.05, 0.5, 0.95]) {
         assert.equal(
           lineAt(regions, { x: x + width * t, y: y + height / 2 + rise * (t - 0.5) }),
