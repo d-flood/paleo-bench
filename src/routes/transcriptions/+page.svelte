@@ -1,469 +1,464 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { onMount } from 'svelte';
-  import { MediaQuery } from 'svelte/reactivity';
-  import CaretLeftIcon from 'phosphor-svelte/lib/CaretLeftIcon';
-  import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
-  import MarkedScript from '#lib/components/MarkedScript.svelte';
-  import Meta from '#lib/components/Meta.svelte';
-  import TranscriptionKey from '#lib/components/TranscriptionKey.svelte';
+  import { onMount, tick, untrack } from 'svelte';
+  import ArrowDownIcon from 'phosphor-svelte/lib/ArrowDownIcon';
+  import ArrowUpIcon from 'phosphor-svelte/lib/ArrowUpIcon';
+  import ArrowUpRightIcon from 'phosphor-svelte/lib/ArrowUpRightIcon';
+  import CheckIcon from 'phosphor-svelte/lib/CheckIcon';
   import Viewer from '#lib/components/Viewer.svelte';
+  import Meta from '#lib/components/Meta.svelte';
   import {
-    PROVIDERS,
     buildRows,
-    fmt1,
-    loadFolio,
     fmtCost,
     fmtTime,
-    paperName,
+    passage,
     pct,
+    rankFolio,
     scriptHash,
     store,
-    type Folio
+    type Row
   } from '#lib/bench.js';
 
   let { data } = $props();
-
   const KEY = 'paleo-bench:transcriptions';
-  const S = $derived(data.summary.samples);
+  const samples = $derived(data.summary.samples);
   const rows = $derived(buildRows(data.summary));
-  const order = $derived(
-    [...rows].sort(
-      (a, b) => (b.std.mark ?? -1) - (a.std.mark ?? -1) || a.m.label.localeCompare(b.m.label)
+  let p = $state(
+    untrack(() =>
+      Math.max(
+        0,
+        samples.findIndex((s) => s.ms === 'GA L60')
+      )
     )
   );
-  const bySlug = $derived(new Map(rows.map((r) => [r.m.slug, r])));
-
-  let c = $state(0);
-  let p = $state(0);
-  let view = $state<'script' | 'paper'>('script');
-  let showKey = $state(false);
+  let slug = $state('');
   let ready = $state(false);
-  const desktop = new MediaQuery('min-width: 1024px');
+  let results: HTMLElement;
+  let reader: HTMLElement;
+  const sample = $derived(samples[p]);
+  const ranked = $derived(rankFolio(rows, p));
+  const current = $derived(ranked.find((entry) => entry.row.m.slug === slug) ?? ranked[0]);
+  const row = $derived(current.row);
+  const result = $derived(current.result);
 
-  const row = $derived(rows[c]);
-  const sample = $derived(S[p]);
-  const cell = $derived(row.cells[p]);
-  const result = $derived(row.res[p]);
-  const k = $derived(order.indexOf(row));
-
-  const current = $derived(ready && (showKey || cell.kind === 'ok') ? loadFolio(sample.id) : null);
-
-  function fromHash(): boolean {
-    const m = /^#(.+)\.(\d+)$/.exec(location.hash);
-    const r = m && bySlug.get(m[1]);
-    const n = m ? Number(m[2]) - 1 : -1;
-    if (!r || n < 0 || n >= S.length) return false;
-    c = r.i;
-    p = n;
+  function fromHash() {
+    const match = /^#(.+)\.(\d+)$/.exec(location.hash);
+    if (!match || !rows.some((r) => r.m.slug === match[1]) || !samples[Number(match[2]) - 1])
+      return false;
+    p = Number(match[2]) - 1;
+    slug = match[1];
+    store.set(KEY, { slug, p });
     return true;
   }
-
-  function select(nc: number, np: number) {
-    c = nc;
-    p = np;
-    store.set(KEY, { slug: rows[c].m.slug, p });
-    goto(scriptHash(rows[c], p), { shallow: true, replace: true });
+  function select(model: Row, index: number) {
+    p = index;
+    slug = model.m.slug;
+    store.set(KEY, { slug, p });
+    goto(scriptHash(model, p), { shallow: true, replace: true });
   }
-
   onMount(() => {
     if (!fromHash()) {
       const saved = store.get<{ slug: string; p: number }>(KEY);
-      const r =
-        bySlug.get(saved?.slug ?? '') ??
-        rows.find((x) => x.m.label === 'Sonnet 5.5 (low)') ??
-        order[0];
-      const n = saved && saved.p >= 0 && saved.p < S.length ? saved.p : Math.min(3, S.length - 1);
-      select(r.i, n);
+      const index = saved && samples[saved.p] ? saved.p : p;
+      select(rows.find((r) => r.m.slug === saved?.slug) ?? rankFolio(rows, index)[0].row, index);
     }
     ready = true;
   });
 
-  function onTabKey(e: KeyboardEvent) {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    e.preventDefault();
-    const next = (p + (e.key === 'ArrowRight' ? 1 : S.length - 1)) % S.length;
-    select(c, next);
-    document.getElementById(`paper-${next}`)?.focus();
+  async function choose(model: Row) {
+    select(model, p);
+    await tick();
+    reader.focus({ preventScroll: true });
+    window.scrollTo({ top: 0 });
+  }
+  function showResults() {
+    results.focus({ preventScroll: true });
+    results.scrollIntoView({ block: 'start' });
   }
 </script>
 
 <Meta
-  title="Image & transcription, Paleo Bench"
-  description="Read each model's transcription of a Byzantine Greek folio beside the image and see where it departs from the human committee transcription."
+  title="Manuscript viewer · Paleo Bench"
+  description="Compare Byzantine Greek transcriptions with the original manuscript and rank models by character accuracy on each folio."
 />
-
 <svelte:window onhashchange={fromHash} />
-
-<h1 class="vh">Image & transcription</h1>
-
-{#snippet sheet(folio: Folio | null)}
-  {#if showKey}
-    <TranscriptionKey {sample} {folio} />
-  {:else}
-    <MarkedScript label={row.m.label} {sample} {cell} {folio} />
-  {/if}
-{/snippet}
-
-<div class="tools">
-  <div class="pick">
-    <label for="cand">Model</label>
-    <select
-      class="sel"
-      id="cand"
-      value={c}
-      onchange={(e) => select(Number(e.currentTarget.value), p)}
-    >
-      {#each PROVIDERS as prov (prov)}
-        {@const list = order.filter((r) => r.m.provider === prov)}
-        {#if list.length}
-          <optgroup label={prov}>
-            {#each list as r (r.i)}
-              <option value={r.i}>
-                {r.m.label}, {r.std.mark == null ? 'no folios run' : `mean ${fmt1(r.std.mark)}`}
-              </option>
-            {/each}
-          </optgroup>
-        {/if}
-      {/each}
-    </select>
-
-    <button type="button" class="btn" disabled={k <= 0} onclick={() => select(order[k - 1].i, p)}
-      ><CaretLeftIcon aria-hidden="true" />Previous model</button
-    >
-
-    <button
-      type="button"
-      class="btn"
-      disabled={k >= order.length - 1}
-      onclick={() => select(order[k + 1].i, p)}
-    >
-      Next model<CaretRightIcon aria-hidden="true" />
-    </button>
-    <span class="pos">{k + 1} of {order.length} by mean score</span>
-    <button
-      type="button"
-      class="btn key"
-      aria-pressed={showKey}
-      onclick={() => (showKey = !showKey)}>Human committee transcription</button
-    >
-  </div>
-  <div class="papers" role="tablist" aria-label="Folios" tabindex="-1" onkeydown={onTabKey}>
-    {#each S as s, n (s.id)}
-      {@const pc = row.cells[n]}
-      <button
-        type="button"
-        role="tab"
-        id="paper-{n}"
-        class="ptab"
-        aria-selected={n === p}
-        tabindex={n === p ? 0 : -1}
-        aria-label="{paperName(s)}{s.microfilm ? ', microfilm' : ''}: {pc.kind === 'ok'
-          ? `score ${pc.v}`
-          : pc.kind === 'abs'
-            ? `failed, ${pc.why}`
-            : 'not run'}"
-        onclick={() => select(c, n)}
-      >
-        <span class="pn">{s.ms} {s.folio}</span>
-        {#if pc.kind === 'ok'}
-          <span class="pm mk" class:lo={pc.v < 50}>{pc.v}</span>
-        {:else if pc.kind === 'abs'}
-          <span class="pm ab">failed</span>
-        {:else}
-          <span class="pm mk na">–</span>
-        {/if}
-        <span class="mf">{s.microfilm ? 'Microfilm' : ''}</span>
-      </button>
-    {/each}
-  </div>
-</div>
-
-<div class="seg" role="group" aria-label="View">
-  <button type="button" aria-pressed={view === 'script'} onclick={() => (view = 'script')}
-    >Transcription</button
-  >
-
-  <button type="button" aria-pressed={view === 'paper'} onclick={() => (view = 'paper')}
-    >Image</button
-  >
-</div>
-
-<div class="grid" data-view={view}>
-  <section class="qp-pane" aria-label="Question paper">
-    <div class="viewer-box">
-      {#if ready && (desktop.current || view === 'paper')}
-        <Viewer {sample} label={paperName(sample)} />
-      {/if}
+<div class="reader" bind:this={reader} tabindex="-1">
+  <div class="titlebar">
+    <div class="identity">
+      <h1>{sample.ms}, {sample.folio}</h1>
+      <span>{passage(sample)}{sample.microfilm ? ' · Microfilm' : ''}</span>
     </div>
-  </section>
-  <section
-    class="script-pane"
-    aria-label={showKey ? 'Human committee transcription' : 'Annotated transcription'}
-  >
-    <dl class="strip">
-      {#if cell.kind === 'ok' && result}
-        <div>
-          <dt>Character error</dt>
-          <dd>{pct(result.cer)}</dd>
-        </div>
-        <div>
-          <dt>Word error</dt>
-          <dd>{pct(result.wer)}</dd>
-        </div>
-        <div>
-          <dt>Cost</dt>
-          <dd>{fmtCost(result.cost)}</dd>
-        </div>
-
-        <div>
-          <dt>Time</dt>
-          <dd>{fmtTime(result.latency, true)}</dd>
-        </div>
-        {#if result.outTokens != null}
-          <div>
-            <dt>Output tokens</dt>
-            <dd>{result.outTokens.toLocaleString('en')}</dd>
-          </div>
-        {/if}
-      {:else if cell.kind === 'abs'}
-        <div>
-          <dt>Failed</dt>
-          <dd>{cell.why}</dd>
-        </div>
-        {#if result?.latency != null}
-          <div>
-            <dt>Time spent</dt>
-            <dd>{fmtTime(result.latency, true)}</dd>
-          </div>
-        {/if}
-      {:else}
-        <div>
-          <dt>Not run</dt>
-          <dd>no result for this folio</dd>
-        </div>
-      {/if}
-    </dl>
-    {#await current}
-      {@render sheet(null)}
-    {:then f}
-      {@render sheet(f)}
-    {:catch}
-      <p class="sheet empty">Transcription failed to load. Reload to retry.</p>
-    {/await}
-    <ul class="points aside">
-      {#if showKey}
-        <li>Reference transcription for scoring, without accents or punctuation</li>
-      {:else}
-        <li>
-          Red pen and margin deductions: word alignment against the human committee transcription,
-          approximate
-        </li>
-        <li>Circled score: 100 minus character error rate</li>
-      {/if}
-    </ul>
-  </section>
+    <div class="metrics">
+      <div class="name"><span>Model</span><strong>{row.m.label}</strong></div>
+      <div><span>Character error</span><strong>{pct(result?.cer, 2)}</strong></div>
+      <div><span>Word error</span><strong>{pct(result?.wer, 2)}</strong></div>
+    </div>
+    <button class="compare" onclick={showResults}
+      >Compare models <ArrowDownIcon aria-hidden="true" /></button
+    >
+  </div>
+  {#if ready}
+    <Viewer {samples} {sample} label={row.m.label} navigate={(index) => select(row, index)} />
+  {/if}
 </div>
+<section class="results" tabindex="-1" bind:this={results} aria-labelledby="rank-title">
+  <div class="intro">
+    <div>
+      <h2 id="rank-title">Model results</h2>
+      <p>
+        Highest character accuracy first on {sample.ms}, {sample.folio}. Select a model to inspect
+        its reading.
+      </p>
+    </div>
+    <button class="back" onclick={() => window.scrollTo({ top: 0 })}
+      >Back to viewer <ArrowUpIcon aria-hidden="true" /></button
+    >
+  </div>
+  <div class="table">
+    <table>
+      <thead>
+        <tr
+          ><th>Rank</th><th>Model</th><th aria-sort="descending"
+            >Accuracy <ArrowDownIcon class="ico" aria-hidden="true" /></th
+          ><th
+            ><span class="long">Character error</span><abbr title="Character error rate">CER</abbr
+            ></th
+          ><th><span class="long">Word error</span><abbr title="Word error rate">WER</abbr></th><th
+            >Cost</th
+          ><th>Time</th><th>Output tokens</th></tr
+        >
+      </thead>
+      <tbody>
+        {#each ranked as entry (entry.row.m.slug)}
+          {@const r = entry.result}
+          {@const chosen = row === entry.row}
+          <tr class:chosen>
+            <td>{entry.rank ?? '–'}</td>
+            <th scope="row"
+              ><button aria-pressed={chosen} onclick={() => choose(entry.row)}>
+                {entry.row.m.label}
+                {#if chosen}<CheckIcon aria-hidden="true" />{:else}<ArrowUpRightIcon
+                    aria-hidden="true"
+                  />{/if}
+              </button></th
+            >
+            <td class="accuracy">
+              {#if entry.accuracy != null}
+                <span class="bar" aria-hidden="true"
+                  ><i style:width="{entry.accuracy * 100}%"></i></span
+                >
+              {/if}
+              <span class="value">{pct(entry.accuracy, 2)}</span>
+            </td>
+            <td>{pct(r?.cer, 2)}</td>
+            <td>{pct(r?.wer, 2)}</td>
+            <td>{fmtCost(r?.cost)}</td>
+            <td>{fmtTime(r?.latency)}</td>
+            <td>{r?.outTokens?.toLocaleString('en') ?? '–'}</td>
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  </div>
+  <p>Outlines follow approximate line positions. Error rates use the full transcription.</p>
+</section>
 
 <style>
-  .tools {
-    display: grid;
-    gap: 12px;
-    margin-bottom: 14px;
+  .reader,
+  .results {
+    outline: none;
   }
-
-  .pick {
-    display: flex;
-    flex-wrap: wrap;
+  h1,
+  h2,
+  p {
+    margin: 0;
+  }
+  button {
+    display: inline-flex;
     align-items: center;
-    gap: 8px 10px;
-  }
-
-  .pick label,
-  .pos {
-    color: var(--pencil);
-  }
-
-  .pos {
-    font-size: 0.9rem;
-  }
-
-  .key {
-    margin-left: auto;
-  }
-
-  .pick select {
-    font-weight: 500;
-    max-width: min(28rem, 100%);
-  }
-
-  .papers {
-    display: flex;
-    gap: 6px;
-    overflow-x: auto;
-    padding: 2px 2px 4px;
-  }
-
-  .ptab {
-    flex: 1 0 6.5rem;
-    display: grid;
-    justify-items: center;
-    padding: 0.4rem 0.6rem 0.35rem;
-    background: var(--paper);
-    border: 1px solid var(--edge);
-    border-radius: 3px;
+    justify-content: center;
+    gap: 9px;
+    border: 0;
+    background: none;
+    padding: 0;
+    min-height: 44px;
     cursor: pointer;
+    transition:
+      color 0.16s,
+      background 0.16s;
   }
-
-  .ptab:hover {
-    border-color: var(--pencil);
+  button:hover {
+    color: var(--accent);
   }
-
-  .ptab[aria-selected='true'] {
-    border-color: var(--ink);
-    box-shadow: inset 0 -2.5px 0 var(--ink);
+  button:focus-visible {
+    outline-offset: -3px;
   }
-
-  .pn {
-    font-size: 0.86rem;
+  .titlebar,
+  .identity,
+  .metrics,
+  .intro {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .titlebar {
+    padding: 21px 0;
+  }
+  .identity {
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 16px;
+    margin-right: auto;
+  }
+  h1,
+  h2 {
+    font-weight: 550;
+    font-size: clamp(25px, 2.1vw, 36px);
+    line-height: 1.16;
+    letter-spacing: -0.045em;
+  }
+  .identity span,
+  .results p {
     color: var(--pencil);
+    font-size: 0.94rem;
+  }
+  .metrics {
+    gap: clamp(14px, 2vw, 36px);
+  }
+  .metrics div {
+    display: grid;
+    gap: 4px;
     white-space: nowrap;
   }
-
-  .ptab[aria-selected='true'] .pn {
-    color: var(--ink);
-    font-weight: 500;
-  }
-
-  .pm {
-    font-family: var(--f-script);
-    font-size: 1.2rem;
-    line-height: 1.2;
-    margin-top: 2px;
-  }
-
-  .pm.mk {
-    height: 1.75rem;
-  }
-
-  .mf {
-    font-size: 0.72rem;
-    color: var(--faint);
-    min-height: 1em;
-    line-height: 1.1;
-  }
-
-  .seg {
-    display: none;
-    margin-bottom: 12px;
-    border: 1px solid var(--edge);
-    border-radius: 4px;
-    overflow: hidden;
-    background: var(--paper);
-  }
-
-  .seg button {
-    flex: 1;
-    padding: 0.55rem 0.4rem;
-    border: 0;
-    border-left: 1px solid var(--edge);
-    background: none;
-    font-weight: 500;
-    cursor: pointer;
-  }
-
-  .seg button:first-child {
-    border-left: 0;
-  }
-
-  .seg button[aria-pressed='true'] {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  .grid {
-    display: grid;
-    gap: 22px;
-    align-items: start;
-  }
-
-  .qp-pane,
-  .script-pane {
-    min-width: 0;
-  }
-
-  .viewer-box {
-    height: 70vh;
-    min-height: 420px;
-    background: var(--viewer);
-    border: 1px solid var(--edge);
-  }
-
-  .aside {
-    margin: 8px 2px 0;
+  .metrics span {
     color: var(--pencil);
-    font-size: 0.85rem;
-    max-width: 70ch;
+    font: 500 0.68rem var(--f-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
   }
-
-  .aside {
-    margin-top: 10px;
-  }
-
-  .strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 22px;
-    margin: 0 0 10px;
-    padding: 0 2px;
+  .metrics strong {
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    font-size: 1.55rem;
+    line-height: 32px;
     font-variant-numeric: tabular-nums;
   }
-
-  .strip div {
-    display: flex;
-    gap: 6px;
-    align-items: baseline;
+  .name strong {
+    font-size: 1.05rem;
+    letter-spacing: -0.02em;
   }
-
-  .strip dt {
-    color: var(--pencil);
+  .compare,
+  .back {
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--desk);
+    padding: 0 16px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .compare:hover,
+  .back:hover {
+    color: var(--desk);
+    background: color-mix(in srgb, var(--accent) 78%, var(--ink));
+  }
+  .results {
+    padding-top: 48px;
+  }
+  .intro {
+    justify-content: space-between;
+    margin-bottom: 22px;
+  }
+  .results p {
+    margin-top: 10px;
+  }
+  .table {
+    overflow: auto;
+    border-radius: 12px;
+    border: 1px solid var(--edge);
+    background: var(--paper);
+  }
+  abbr {
+    display: none;
+    text-decoration: none;
+  }
+  table {
+    border-collapse: collapse;
+    text-align: right;
+    width: 100%;
+    font-variant-numeric: tabular-nums;
     font-size: 0.9rem;
   }
-
-  .strip dd {
-    margin: 0;
-    font-weight: 500;
+  th,
+  td {
+    padding: 4px 18px;
+    font-weight: 450;
+    white-space: nowrap;
+    height: 53px;
   }
-
-  @media (min-width: 1024px) {
-    .grid {
-      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-    }
-
-    .qp-pane {
-      position: sticky;
-      top: max(12px, env(safe-area-inset-top, 0px));
-    }
-
-    .viewer-box {
-      height: calc(100vh - 70px);
-      min-height: 520px;
+  thead th,
+  td:first-child {
+    color: var(--pencil);
+    font-size: 0.83rem;
+  }
+  tbody tr {
+    position: relative;
+    border-top: 1px solid var(--edge);
+  }
+  tbody button {
+    font-weight: 550;
+  }
+  tbody button::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  tr > :nth-child(-n + 2) {
+    text-align: left;
+  }
+  tbody tr:hover {
+    background: var(--tint);
+  }
+  tr.chosen {
+    background: var(--selection);
+    color: var(--accent);
+  }
+  .accuracy {
+    font-weight: 600;
+  }
+  @media (min-width: 1121px) {
+    .accuracy .value {
+      display: inline-block;
+      min-width: 4.5rem;
     }
   }
-
-  @media (max-width: 1023.98px) {
-    .seg {
-      display: flex;
+  .bar {
+    display: inline-block;
+    vertical-align: middle;
+    width: 8vw;
+    height: 6px;
+    margin-right: 14px;
+    background: var(--edge);
+  }
+  .bar i {
+    display: block;
+    background: var(--accent);
+    height: 100%;
+  }
+  @media (max-width: 1120px) {
+    .identity {
+      flex-direction: column;
     }
-
-    .grid[data-view='script'] .qp-pane,
-    .grid[data-view='paper'] .script-pane {
+    .bar {
       display: none;
     }
-
-    .viewer-box {
-      height: 72vh;
-      min-height: 380px;
+    th,
+    td {
+      padding: 4px 12px;
+    }
+    .titlebar {
+      gap: 12px;
+    }
+    .compare {
+      padding: 0 10px;
+    }
+  }
+  @media (max-width: 960px) {
+    .titlebar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      padding: 12px 0;
+    }
+    .identity {
+      flex-direction: row;
+    }
+    .metrics {
+      grid-row: 2;
+      grid-column: 1/-1;
+      justify-content: space-between;
+    }
+    .metrics strong {
+      font-size: 1.2rem;
+      line-height: 1.2;
+    }
+    .metrics .name {
+      min-width: 0;
+      white-space: normal;
+    }
+    .name strong {
+      font-size: 0.93rem;
+    }
+    .metrics span {
+      font-size: 0.6rem;
+      letter-spacing: 0;
+    }
+    .intro {
+      align-items: flex-start;
+    }
+  }
+  @media (max-width: 960px) {
+    .long {
+      display: none;
+    }
+    abbr {
+      display: inline;
+    }
+  }
+  @media (max-width: 800px) {
+    tr > :nth-child(n + 6) {
+      display: none;
+    }
+    th,
+    td {
+      padding-inline: 6px;
+    }
+    tbody button {
+      text-align: left;
+      justify-content: flex-start;
+      overflow-wrap: anywhere;
+    }
+    table th:nth-child(2) {
+      white-space: normal;
+    }
+  }
+  @media (max-width: 420px) {
+    tr > :nth-child(4) {
+      display: none;
+    }
+  }
+  @media (max-width: 560px) {
+    .identity {
+      flex-direction: column;
+    }
+    .identity span,
+    .results p {
+      font-size: 0.8rem;
+    }
+    .titlebar {
+      gap: 9px;
+    }
+    .metrics {
+      gap: 10px;
+    }
+    .compare,
+    .back {
+      font-size: 0.77rem;
+    }
+    .intro {
+      flex-direction: column;
+      gap: 10px;
+    }
+    .results {
+      padding-top: 28px;
+    }
+    th,
+    td {
+      font-size: 0.8rem;
+    }
+    th:first-child,
+    td:first-child {
+      padding-right: 0;
     }
   }
 </style>

@@ -1,14 +1,8 @@
 import type { Handle } from '@sveltejs/kit/hooks';
 
-const COMMON = [
-  'alegreya-latin-wght-normal',
-  'alegreya-sans-latin-400-normal',
-  'alegreya-sans-latin-500-normal'
-];
-const MARKED = ['alegreya-latin-wght-italic', 'alegreya-sans-latin-700-normal'];
+const COMMON = ['geist-latin-wght-normal'];
 const ROUTE_FONTS: Record<string, string[]> = {
-  '/by-folio': MARKED,
-  '/transcriptions': [...MARKED, 'alegreya-greek-wght-normal', 'alegreya-greek-wght-italic']
+  '/transcriptions': ['geist-mono-latin-wght-normal', 'alegreya-greek-wght-normal']
 };
 
 export const handle: Handle = ({ event, resolve }) => {

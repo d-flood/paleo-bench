@@ -214,6 +214,12 @@ _OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 
 def _make_agent(model_id: str, system_prompt: str, output_type: Any = str) -> Agent:
+    if model_id == "openai-chat:gpt-6.3-astra":
+        # PydanticAI doesn't know 6.3 yet; without a profile it drops reasoning effort.
+        pydantic_model = OpenAIChatModel(
+            "gpt-6.3-astra", profile=OpenAIProvider.model_profile("gpt-6.2-astra")
+        )
+        return Agent(pydantic_model, system_prompt=system_prompt, output_type=output_type)
     if model_id.startswith("opencode-go:"):
         model_name = model_id.split(":", 1)[1]
         pydantic_model = OpenAIChatModel(

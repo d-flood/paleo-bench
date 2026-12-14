@@ -31,13 +31,6 @@ timeout = 600
 thinking = "low"
 
 [[models]]
-id = "google:gemini-4-argon"
-label = "Gemini 4 Argon (low)"
-max_tokens = 16000
-timeout = 600
-thinking = "low"
-
-[[models]]
 id = "anthropic:claude-sonnet-5-5"
 label = "Sonnet 5.5 (low)"
 max_tokens = 16000
@@ -75,13 +68,6 @@ thinking = "low"
 [[models]]
 id = "anthropic:claude-opus-5-5"
 label = "Opus 5.5 (high)"
-max_tokens = 16000
-timeout = 600
-thinking = "high"
-
-[[models]]
-id = "google:gemini-4-argon"
-label = "Gemini 4 Argon (high)"
 max_tokens = 16000
 timeout = 600
 thinking = "high"

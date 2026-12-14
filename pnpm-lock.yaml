@@ -169,9 +169,15 @@ importers:
       '@fontsource-variable/alegreya':
         specifier: ^5.3.0
         version: 5.3.0
-      '@fontsource/alegreya-sans':
-        specifier: ^5.3.0
-        version: 5.3.0
+      '@fontsource-variable/geist':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@fontsource-variable/geist-mono':
+        specifier: ^5.3.1
+        version: 5.3.1
+      '@triiiceratops/plugin-sdk':
+        specifier: 1.0.2
+        version: 1.0.2(svelte@5.57.2)(triiiceratops@1.3.0(svelte@5.57.2))
       diff:
         specifier: ^8.0.3
         version: 8.0.4
@@ -221,8 +227,11 @@ packages:
   '@fontsource-variable/alegreya@5.3.0':
     resolution: {integrity: sha512-K+DFrm7tnqsG6di2w3eW/o4Ic6XNFLtZCKcPldeHEnE9f8uWy4llIp1CqQAu+ByI9MFfs1C7eLv4Rv84yEIerw==}
 
-  '@fontsource/alegreya-sans@5.3.0':
-    resolution: {integrity: sha512-Uf0RbuwzhSS3NQrBFcRzEUm7TxDQW3qdAbQ6JIOhsIW6V+YN2dqlR99lhfEE38R3GHgMCMJBzqSp7aJxhNXSOw==}
+  '@fontsource-variable/geist-mono@5.3.1':
+    resolution: {integrity: sha512-v56FPkAweNYp/9XlfU2pTs+8nDAKDuP8VGyXty/95BDJjEuGftAY7sWQ58C7iQF2MXM4rL2zGlpzPDIEGJWebw==}
+
+  '@fontsource-variable/geist@5.3.1':
+    resolution: {integrity: sha512-s87HOQJ5W0CjbcUleorSPFCZHs/P8i/a3Pl/OWU6U0LAKJAY01HuwVe2JRshu0agZCQnuf8SYDZDp0RuBWN38w==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -384,6 +393,28 @@ packages:
     peerDependencies:
       svelte: ^5.46.4
       vite: ^8.0.0-beta.7 || ^8.0.0
+
+  '@triiiceratops/plugin-sdk@1.0.2':
+    resolution: {integrity: sha512-BrjJYFjojgZeNI/+RlvJ/SvjegJg8oAxxsIrX5gIol8hj3VQzteGd+/r2Y700XyrHkSHiy02HFaKcKkyZoZMQg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      lit: ^3.0.0
+      react: ^19.0.0
+      svelte: ^5.0.0
+      triiiceratops: ^1.2.3
+      vitest: ^3.0.0 || ^4.0.0 <4.1.12
+      vue: ^3.5.0
+    peerDependenciesMeta:
+      lit:
+        optional: true
+      react:
+        optional: true
+      svelte:
+        optional: true
+      vitest:
+        optional: true
+      vue:
+        optional: true
 
   '@types/estree@1.0.9':
     resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
@@ -725,7 +756,9 @@ snapshots:
 
   '@fontsource-variable/alegreya@5.3.0': {}
 
-  '@fontsource/alegreya-sans@5.3.0': {}
+  '@fontsource-variable/geist-mono@5.3.1': {}
+
+  '@fontsource-variable/geist@5.3.1': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -833,6 +866,12 @@ snapshots:
       svelte: 5.57.2
       vite: 8.3.5(@types/node@24.19.2)
       vitefu: 1.1.3(vite@8.3.5(@types/node@24.19.2))
+
+  '@triiiceratops/plugin-sdk@1.0.2(svelte@5.57.2)(triiiceratops@1.3.0(svelte@5.57.2))':
+    dependencies:
+      triiiceratops: 1.3.0(svelte@5.57.2)
+    optionalDependencies:
+      svelte: 5.57.2
 
   '@types/estree@1.0.9': {}
 

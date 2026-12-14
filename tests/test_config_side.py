@@ -110,6 +110,18 @@ class TestConfigSide(unittest.TestCase):
             with self.assertRaises(ConfigError):
                 load_config(path)
 
+    def test_load_config_rejects_gemini_4_argon(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = _write_config(Path(tmp_dir), None)
+            path.write_text(
+                path.read_text(encoding="utf-8").replace(
+                    'id = "provider/model-a"', 'id = "google:gemini-4-argon"'
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ConfigError, "Argon"):
+                load_config(path)
+
     def test_load_config_rejects_non_boolean_microfilm(self) -> None:
         with tempfile.TemporaryDirectory() as tmp_dir:
             path = _write_config(Path(tmp_dir), 'microfilm = "yes"')

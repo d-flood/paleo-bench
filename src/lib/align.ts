@@ -1,32 +1,5 @@
 import { diffArrays } from 'diff';
 
-export interface Token {
-  w: string;
-  k: string;
-  line: number;
-}
-
-export interface Line {
-  index: number;
-  kind: 'text' | 'column' | 'blank';
-  text: string;
-  n: number | null;
-}
-
-export interface GroundTruth {
-  lines: Line[];
-  tokens: Token[];
-}
-
-export interface Unit {
-  type: 'eq' | 'sub' | 'del' | 'ins';
-  from: number;
-  to: number;
-  pred: string[];
-  lemma: string[];
-  line: number;
-}
-
 export function normalize(text: string): string {
   return text
     .normalize('NFD')
@@ -130,14 +103,13 @@ function keyChars(text: string): KeyChar[] {
   return out;
 }
 
-export function charDiff(pred: string, gt: string): { parts: CharPart[]; similarity: number } {
+function charDiff(pred: string, gt: string): CharPart[] {
   const a = keyChars(pred);
   const b = keyChars(gt);
   const text = (list: KeyChar[]) => list.map((c) => c.d).join('');
   const parts: CharPart[] = [];
   let ai = 0;
   let bi = 0;
-  let same = 0;
   for (const p of diffArrays(a, b, { comparator: (x, y) => x.k === y.k })) {
     const n = p.count ?? p.value.length;
     if (p.removed) {
@@ -155,112 +127,65 @@ export function charDiff(pred: string, gt: string): { parts: CharPart[]; similar
       parts.push({ type: 'eq', pred: text(a.slice(ai, ai + n)), gt: text(b.slice(bi, bi + n)) });
       ai += n;
       bi += n;
-      same += n;
     }
   }
-  return { parts, similarity: same / Math.max(a.length, b.length, 1) };
+  return parts;
 }
 
-export function parseGroundTruth(text: string): GroundTruth {
-  const lines: Line[] = [];
-  const tokens: Token[] = [];
-  let n = 0;
-  normalize(text)
-    .split('\n')
-    .forEach((raw, index) => {
-      const trimmed = raw.trim();
-      const kind = !trimmed ? 'blank' : /^Column \d+$/.test(trimmed) ? 'column' : 'text';
-      lines.push({ index, kind, text: trimmed, n: kind === 'text' ? ++n : null });
-      for (const w of trimmed.split(' ').filter(Boolean))
-        tokens.push({ w, k: scoringKey(w), line: index });
-    });
-  return { lines, tokens };
-}
-
-export function align(gt: GroundTruth, output: string): Unit[] {
-  const pred = normalize(output).split(/\s+/).filter(Boolean);
-  const predKeys = pred.map(scoringKey);
-  const gtKeys = gt.tokens.map((t) => t.k);
-  const parts = diffArrays(gtKeys, predKeys, { timeout: 150 }) ?? [
-    { removed: true, added: false, count: gtKeys.length, value: gtKeys },
-    { added: true, removed: false, count: predKeys.length, value: predKeys }
+function alignLines(lines: string[], output: string[]) {
+  const words = output.join(' ').split(/\s+/).filter(Boolean);
+  const tokens = lines.flatMap((line, index) =>
+    line.split(/\s+/).map((word) => ({ index, key: scoringKey(word) }))
+  );
+  const keys = tokens.map((t) => t.key);
+  const predicted = words.map(scoringKey);
+  const edits = diffArrays(keys, predicted, { timeout: 150 }) ?? [
+    { removed: true, added: false, count: keys.length },
+    { removed: false, added: true, count: predicted.length }
   ];
-  const units: Unit[] = [];
-  let gi = 0;
-  let pi = 0;
-  let open: { from: number; to: number; pred: string[] } | null = null;
-  const close = () => {
-    if (!open) return;
-    const type = open.to === open.from ? 'ins' : open.pred.length ? 'sub' : 'del';
-    units.push({ type, ...open, lemma: [], line: 0 });
-    open = null;
-  };
-  for (const p of parts) {
-    const count = p.count ?? p.value.length;
-    if (!p.added && !p.removed) {
-      close();
-      units.push({
-        type: 'eq',
-        from: gi,
-        to: gi + count,
-        pred: pred.slice(pi, pi + count),
-        lemma: [],
-        line: 0
-      });
-      gi += count;
-      pi += count;
+  const groups = lines.map(() => [] as string[]);
+  let ref = 0;
+  let pred = 0;
+  let removed = 0;
+  for (const edit of edits) {
+    if (edit.removed) {
+      removed = edit.count;
+      ref += removed;
       continue;
     }
-    open ??= { from: gi, to: gi, pred: [] };
-    if (p.removed) {
-      gi += count;
-      open.to = gi;
-    } else {
-      open.pred.push(...pred.slice(pi, pi + count));
-      pi += count;
+    for (let i = 0; i < edit.count; i++) {
+      // Distribute replacements across the lost span, anchoring pure insertions to the preceding word.
+      const token = edit.added
+        ? ref - (removed || 1) + Math.floor((i * removed) / edit.count)
+        : ref + i;
+      const line = tokens[Math.max(0, token)].index;
+      groups[line].push(words[pred++]);
     }
+    if (!edit.added) ref += edit.count;
+    removed = 0;
   }
-  close();
-  for (const u of units) {
-    const anchor = u.type === 'ins' ? Math.max(0, u.from - 1) : u.from;
-    u.line = gt.tokens[Math.min(anchor, gt.tokens.length - 1)]?.line ?? 0;
-    u.lemma = gt.tokens.slice(u.from, u.to).map((t) => t.w);
-  }
-  return units;
+  return groups.map((words) => words.join(' '));
 }
 
-function lev(a: string, b: string): number {
-  if (a === b) return 0;
-  if (!a.length) return b.length;
-  if (!b.length) return a.length;
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i];
-    for (let j = 1; j <= b.length; j++)
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    prev = cur;
-  }
-  return prev[b.length];
+function textLines(text: string) {
+  return normalize(text)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !/^Column \d+$/.test(line));
 }
 
-export function unitCost(u: Unit): number {
-  if (u.type === 'eq') return 0;
-  const a = scoringKey(u.lemma.join(' '));
-  const b = scoringKey(u.pred.join(' '));
-  return a.length * b.length > 4e6 ? Math.max(a.length, b.length) : lev(a, b);
-}
-
-export function lineCosts(units: Unit[]): Map<number, number> {
-  const costs = new Map<number, number>();
-  for (const u of units)
-    if (u.type !== 'eq') costs.set(u.line, (costs.get(u.line) ?? 0) + unitCost(u));
-  return costs;
-}
-
-const foreign = /[Ѐ-ӿA-Za-z]/;
-const greek = /[Ͱ-Ͽἀ-῿]/;
-
-export function foreignChars(word: string): boolean[] {
-  const mixed = greek.test(word);
-  return [...word].map((ch) => mixed && foreign.test(ch));
+export function compareLines(reference: string, output: string) {
+  const gt = textLines(reference);
+  const model = textLines(output);
+  const approximate = model.length !== gt.length;
+  const pred = approximate && gt.length ? alignLines(gt, model) : model;
+  const lines = gt.map((text, index) => {
+    const parts = charDiff(pred[index], text);
+    const changes = parts.filter((p) => p.type !== 'eq').length;
+    return { index, parts, changes };
+  });
+  const columnBreak = reference.includes('Column 2')
+    ? textLines(reference.split('Column 2')[0]).length
+    : null;
+  return { lines, approximate, columnBreak };
 }

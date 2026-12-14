@@ -1,77 +1,181 @@
 <script lang="ts">
   import 'triiiceratops/style.css';
-  import { TriiiceratopsViewer } from 'triiiceratops/svelte';
+  import { TriiiceratopsViewer, type ViewerConfig, type ViewerState } from 'triiiceratops/svelte';
+  import { definePlugin, svgIcon } from '@triiiceratops/plugin-sdk';
+  import { mount, unmount, untrack } from 'svelte';
   import type { Sample } from '#lib/bench.js';
-  import { folioView } from '#lib/iiif.js';
+  import { folioManifest, canvasId } from '#lib/iiif.js';
   import { theme } from '#lib/theme.svelte.js';
+  import FolioReader from './FolioReader.svelte';
+  import LineOverlay from './LineOverlay.svelte';
 
-  let { sample, label }: { sample: Sample; label: string } = $props();
+  let {
+    samples,
+    sample,
+    label,
+    navigate
+  }: { samples: Sample[]; sample: Sample; label: string; navigate: (index: number) => void } =
+    $props();
+  const view = $derived(folioManifest(samples));
+  let surface: HTMLDivElement;
+  let viewer = $state.raw<ViewerState>();
+  const stripHeight = $derived(
+    viewer?.showThumbnailGallery &&
+      !viewer.galleryExpanded &&
+      (viewer.dockSide === 'top' || viewer.dockSide === 'bottom')
+      ? viewer.galleryExtent
+      : 0
+  );
 
-  const config = {
-    showCanvasNav: false,
-    toolbarOpen: false,
-    gallery: { open: false },
-    showToggle: false
-  };
-
-  const themeConfig = $derived.by(() => {
-    const scheme = theme.current;
-    const css = getComputedStyle(document.documentElement);
-    const token = (name: string) => css.getPropertyValue(name).trim();
-    const ink = token('--ink');
-    const paper = token('--paper');
-    return {
-      colorScheme: scheme,
-      primary: token('--pen'),
-      primaryContent: paper,
-      neutral: ink,
-      neutralContent: paper,
-      viewerBg: token('--viewer'),
-      viewerContent: ink,
-      toolbarBg: paper,
-      toolbarContent: ink,
-      panelBg: paper,
-      panelContent: ink,
-      galleryBg: paper,
-      galleryContent: ink,
-      inputBg: paper,
-      content: ink,
-      surfaceBorder: token('--edge'),
-      radiusBox: '3px',
-      radiusButtons: '3px',
-      radiusSelector: '3px',
-      radiusToolbar: '4px',
-      radiusPanels: '3px',
-      radiusControls: '4px',
-      radiusControlsButtons: '3px',
-      depth: 0 as const
-    };
+  $effect(() => {
+    if (
+      stripHeight &&
+      viewer?.isGalleryDockedBottom &&
+      surface.getBoundingClientRect().bottom > innerHeight
+    ) {
+      surface.scrollIntoView({ block: 'end' });
+    }
   });
 
-  const view = $derived(folioView(sample, label));
+  $effect(() => {
+    const id = viewer?.canvasId;
+    if (!id) return;
+    untrack(() => {
+      const index = samples.findIndex((s) => canvasId(s) === id);
+      if (index >= 0 && samples[index] !== sample) navigate(index);
+    });
+  });
+
+  const config: ViewerConfig = {
+    controls: 'unified',
+    toolbarOpen: true,
+    showToggle: false,
+    showCanvasNav: true,
+    toolbar: {
+      showSearch: false,
+      showGallery: true,
+      showAnnotations: false,
+      showInfo: false,
+      showFullscreen: false,
+      showViewingMode: false,
+      showStructures: false,
+      showLocalePicker: false,
+      showCollection: false
+    },
+    rightPanelWidth: 'clamp(350px, 31vw, 545px)',
+    gallery: { open: false, size: 184 },
+    plugins: { transcription: { position: 'right', open: true } }
+  };
+  const plugins = [
+    definePlugin({
+      name: 'paleo-bench-transcription',
+      uiId: 'transcription',
+      title: 'Transcription',
+      version: '1.0.0',
+      coreRange: '^1.3.0',
+      pluginApiRange: '^1.0.0',
+      icon: svgIcon(
+        '<svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h16M4 20h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+      ),
+      fills: true,
+      view: {
+        mount(target, { viewerState, surface }) {
+          target.style.height = '100%';
+          const panel = mount(FolioReader, {
+            target,
+            props: {
+              get sample() {
+                return sample;
+              },
+              get label() {
+                return label;
+              }
+            }
+          });
+          const release = viewerState.registerOverlayLayer({
+            id: surface.id + ':lines',
+            mount(container) {
+              const layer = mount(LineOverlay, {
+                target: container,
+                props: {
+                  viewer: viewerState,
+                  get sample() {
+                    return sample;
+                  },
+                  get active() {
+                    return panel.annotations().active;
+                  },
+                  get errors() {
+                    return panel.annotations().errors;
+                  },
+                  get visible() {
+                    return panel.annotations().visible;
+                  },
+                  select(index) {
+                    panel.select(index);
+                    surface.open();
+                  }
+                }
+              });
+              return () => {
+                void unmount(layer);
+              };
+            }
+          });
+          return () => {
+            release();
+            void unmount(panel);
+          };
+        }
+      }
+    })
+  ];
 </script>
 
-{#await view}
-  <p class="state">Loading the image…</p>
-{:then v}
-  {#key v.id}
+<div class="surface" bind:this={surface} style:--strip-height="{stripHeight}px">
+  {#await view}
+    <p>Loading the manuscripts…</p>
+  {:then v}
     <TriiiceratopsViewer
       manifestId={v.id}
-      manifestJson={v.manifest}
+      manifestJson={v}
+      canvasId={canvasId(sample)}
+      bind:viewerState={viewer}
       {config}
+      {plugins}
       theme={theme.current}
-      {themeConfig}
-      initialCanvasRegion={v.region}
+      themeConfig={{
+        primary: 'var(--accent)',
+        primaryContent: 'var(--desk)',
+        toolbarBg: 'var(--paper)',
+        viewerBg: 'var(--tint)',
+        galleryBg: 'var(--paper)',
+        panelBg: 'var(--paper)',
+        inputBg: 'var(--desk)',
+        content: 'var(--ink)',
+        surfaceBorder: 'var(--edge)'
+      }}
     />
-  {/key}
-{:catch}
-  <p class="state">Image failed to load from CSNTM. Reload to retry.</p>
-{/await}
+  {:catch}
+    <p>Image failed to load from CSNTM. Reload to retry.</p>
+  {/await}
+</div>
 
 <style>
-  .state {
+  .surface {
+    height: clamp(520px, calc(100svh - 199px), 1100px);
+    border: 1px solid var(--edge);
+    border-radius: 13px;
+    overflow: hidden;
+    background: var(--paper);
+  }
+  p {
     margin: 0;
     padding: 1.2rem;
-    color: var(--pencil);
+  }
+  @media (max-width: 800px) {
+    .surface {
+      height: calc(max(630px, 100svh - 220px) + var(--strip-height));
+    }
   }
 </style>

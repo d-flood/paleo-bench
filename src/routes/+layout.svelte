@@ -1,6 +1,6 @@
 <script lang="ts">
   import './layout.css';
-  import favicon from '#lib/assets/favicon.png';
+  import emblem from '#lib/assets/favicon.png?inline';
   import { asset, resolve } from '$app/paths';
   import { page } from '$app/state';
   import { theme, type ThemePref } from '#lib/theme.svelte.js';
@@ -16,15 +16,14 @@
   const pages = [
     { href: resolve('/'), name: 'Results' },
     { href: resolve('graphs'), name: 'Graphs' },
-    { href: resolve('by-folio'), name: 'By folio' },
-    { href: resolve('transcriptions'), name: 'Image & transcription' }
+    { href: resolve('transcriptions'), name: 'Viewer' }
   ];
 
   const summary = $derived(data.summary);
   const runDate = $derived(
     new Date(summary.timestamp).toLocaleDateString('en-GB', {
       day: 'numeric',
-      month: 'long',
+      month: 'short',
       year: 'numeric',
       timeZone: 'UTC'
     })
@@ -32,6 +31,7 @@
 
   const current = (href: string) =>
     page.url.pathname.replace(/\/$/, '') === href.replace(/\/$/, '');
+  const home = $derived(page.route.id === '/');
   const wide = $derived(current(resolve('transcriptions')));
 
   const CARD_ALT =
@@ -43,11 +43,23 @@
     { pref: 'dark', name: 'Dark', icon: MoonIcon }
   ];
 
+  const favicon = $derived.by(() => {
+    const dark = theme.current === 'dark';
+    const ink = dark ? '#111615' : '#275b39';
+    const paper = dark ? '#d5f496' : '#e3f1d5';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+      <mask id="paper"><rect width="128" height="128" fill="white"/><image href="${emblem}" width="128" height="128"/></mask>
+      <circle cx="64" cy="64" r="64" fill="${ink}"/>
+      <circle cx="64" cy="64" r="64" fill="${paper}" mask="url(#paper)"/>
+    </svg>`;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  });
+
   onMount(() => theme.init());
 </script>
 
 <svelte:head>
-  <link rel="icon" href={favicon} />
+  <link rel="icon" type="image/svg+xml" href={favicon} />
   <meta name="author" content="David A. Flood" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Paleo Bench" />
@@ -63,12 +75,9 @@
 <div class="wrap" class:wide>
   <header class="mast">
     <div class="brand">
-      <a class="name" href={resolve('/')}>Paleo Bench</a>
-      <p class="desc">
-        {summary.models.length} model configurations, {summary.samples.length}
-        {summary.groups.join(' and ')} folios
-      </p>
-      <p class="run">Run {runDate}</p>
+      <a class="name" href={resolve('/')}
+        ><img class="emblem" src={favicon} width="36" height="36" alt="" />Paleo Bench</a
+      >
     </div>
     <div class="tools">
       <nav class="nav" aria-label="Pages">
@@ -83,7 +92,8 @@
             aria-pressed={theme.pref === t.pref}
             aria-label={t.name}
             title={t.name}
-            onclick={() => theme.set(t.pref)}><t.icon size="1.05rem" aria-hidden="true" /></button
+            onclick={() => theme.set(t.pref)}
+            ><t.icon size="1.05rem" aria-hidden="true" /><span>{t.name}</span></button
           >
         {/each}
       </div>
@@ -91,6 +101,12 @@
   </header>
 
   <main>
+    {#if !wide}
+      <div class="run">
+        Benchmark v2 · {summary.models.length} configs · {summary.samples
+          .length}{#if !home}{' '}{summary.groups.join(' and ')}{/if} folios · {runDate}
+      </div>
+    {/if}
     {@render children()}
   </main>
 
@@ -102,7 +118,10 @@
       <li>ϛ, ȣ and ϗ count as στ, ου and και</li>
       <li>Latin or Cyrillic look-alikes inside Greek words count as Greek</li>
       <li>Means skip failed folios</li>
-      <li>Ground truth keeps rubrics on GA L60 and GA L587 but omits a faded one on GA L2010</li>
+      <li>
+        Committee transcription keeps rubrics on GA L60 and GA L587 but omits a faded one on GA
+        L2010
+      </li>
     </ul>
     <ul class="points">
       <li>Time: summed request time, timeouts included</li>
@@ -111,8 +130,8 @@
     <ul class="points">
       <li>Images: Center for the Study of New Testament Manuscripts (CSNTM)</li>
       <li>
-        Data: <a href={asset('results.json')} download
-          ><DownloadSimpleIcon class="ico" aria-hidden="true" />results.json</a
+        Data: <a href={asset('results-v2.json')} download
+          ><DownloadSimpleIcon class="ico" aria-hidden="true" />results-v2.json</a
         >
       </li>
       <li>By <a href="https://davidaflood.com">David A. Flood</a></li>
@@ -127,84 +146,141 @@
 
 <style>
   .wrap {
-    max-width: 1400px;
-    margin: 0 auto;
-    padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(16px, env(safe-area-inset-right, 0px));
-    padding-block: 18px 40px;
+    max-width: 1440px;
+    margin: auto;
+    padding: 0 clamp(16px, 2.6vw, 56px) 36px;
   }
-
-  .wrap.wide {
-    max-width: 1720px;
+  .wide {
+    max-width: 1760px;
   }
-
-  .mast {
+  .mast,
+  .tools,
+  .nav,
+  .name,
+  .themes {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 10px 32px;
-    padding-bottom: 12px;
-    margin-bottom: 26px;
-    border-bottom: 1px solid var(--edge);
-  }
-
-  .brand {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 2px 16px;
-    min-width: 0;
-  }
-
-  .name {
-    font-family: var(--f-script);
-    font-weight: 700;
-    font-size: 1.75rem;
-    line-height: 1.1;
-    text-decoration: none;
-  }
-
-  .desc,
-  .run {
-    margin: 0;
-    color: var(--pencil);
-    font-size: 0.98rem;
-  }
-
-  .run {
-    color: var(--faint);
-  }
-
-  .tools {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 10px 28px;
   }
-
-  .nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 22px;
+  .mast {
+    height: 73px;
+    border-bottom: 1px solid var(--edge);
+    justify-content: space-between;
+    gap: 20px;
   }
-
-  .nav a {
+  .name {
     text-decoration: none;
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: -0.055em;
+    color: var(--accent);
+    gap: 11px;
+    white-space: nowrap;
+  }
+  .tools {
+    gap: clamp(16px, 4vw, 72px);
+  }
+  .nav {
+    gap: 8px;
+  }
+  .nav a,
+  .themes button {
+    display: grid;
+    place-items: center;
+    height: 40px;
     color: var(--pencil);
+    text-decoration: none;
+    border-radius: 7px;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+  .nav a {
+    padding: 0 16px;
     font-weight: 500;
-    font-size: 1.04rem;
-    padding: 4px 0;
+    font-size: 0.92rem;
   }
-
-  .nav a:hover {
+  .nav a:hover,
+  .themes button:hover {
     color: var(--ink);
+    background: var(--tint);
   }
-
-  .nav a[aria-current='page'] {
-    color: var(--ink);
-    text-decoration: underline 2px var(--pen);
-    text-underline-offset: 7px;
+  .nav a[aria-current],
+  .themes button[aria-pressed='true'] {
+    background: var(--tint);
+    color: var(--accent);
+  }
+  .themes {
+    border: 1px solid var(--edge);
+    padding: 2px;
+    border-radius: 9px;
+  }
+  .themes button {
+    background: none;
+    border: 0;
+    cursor: pointer;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 11px;
+    font-size: 0.83rem;
+    font-weight: 500;
+    height: 36px;
+  }
+  .themes button[aria-pressed='true'] {
+    background: var(--selection);
+    color: var(--accent);
+  }
+  @media (max-width: 1080px) {
+    .themes button span {
+      display: none;
+    }
+    .themes button {
+      padding: 0;
+      width: 38px;
+    }
+  }
+  .run {
+    margin: 22px 0 8px;
+    color: var(--pencil);
+    font-size: 0.85rem;
+  }
+  @media (max-width: 820px) {
+    .run {
+      margin: 14px 0 6px;
+      font-size: 0.78rem;
+    }
+    .mast {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      height: auto;
+      padding-top: 8px;
+      gap: 5px;
+    }
+    .tools {
+      display: contents;
+    }
+    .nav {
+      grid-column: 1/-1;
+      grid-row: 2;
+      justify-content: space-between;
+      gap: 0;
+      padding-bottom: 6px;
+    }
+    .nav a {
+      padding: 0 clamp(6px, 2vw, 18px);
+      font-size: 0.84rem;
+      height: 40px;
+    }
+    .name {
+      font-size: 1.22rem;
+    }
+    .emblem {
+      width: 26px;
+      height: 26px;
+    }
+    .themes button {
+      width: 34px;
+    }
   }
 
   .pagefoot :global(.ico) {
@@ -222,40 +298,5 @@
     gap: 8px 28px;
     color: var(--pencil);
     font-size: 0.86rem;
-  }
-
-  .themes {
-    display: flex;
-    border: 1px solid var(--edge);
-    border-radius: 3px;
-    overflow: hidden;
-    background: var(--paper);
-  }
-
-  .themes button {
-    display: grid;
-    place-items: center;
-    padding: 0.3rem 0.5rem;
-    border: 0;
-    border-left: 1px solid var(--edge);
-    background: none;
-    font-size: 0.86rem;
-    color: var(--pencil);
-    cursor: pointer;
-  }
-
-  .themes button:first-child {
-    border-left: 0;
-  }
-
-  .themes button[aria-pressed='true'] {
-    background: var(--ink);
-    color: var(--paper);
-  }
-
-  @media (max-width: 760px) {
-    .mast {
-      margin-bottom: 18px;
-    }
   }
 </style>

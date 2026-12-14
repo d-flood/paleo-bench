@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { family, familyColor, fmt1, fmtCost, fmtTime, who, type Row } from '#lib/bench.js';
+  import { family, familyColor, pct, fmtCost, fmtTime, who, type Row } from '#lib/bench.js';
 
   interface Props {
     rows: Row[];
     kind: 'cost' | 'time';
     total: number;
+    cerLimit?: number;
     fam: string;
     line: boolean;
     pin: number | null;
@@ -12,12 +13,12 @@
     onpick: (i: number) => void;
   }
 
-  let { rows, kind, total, fam, line, pin, hov = $bindable(), onpick }: Props = $props();
+  let { rows, kind, cerLimit, total, fam, line, pin, hov = $bindable(), onpick }: Props = $props();
 
   let width = $state(600);
-  const W = $derived(Math.max(300, Math.round(width)));
-  const H = $derived(Math.round(Math.min(520, Math.max(300, W * 0.45))));
-  const M = { l: 44, r: 18, t: 30, b: 52 };
+  const W = $derived(Math.max(240, Math.round(width)));
+  const H = $derived(Math.round(Math.min(520, Math.max(cerLimit ? 480 : 300, W * 0.45))));
+  const M = { l: 48, r: 18, t: 32, b: 52 };
   const PW = $derived(W - M.l - M.r);
   const PH = $derived(H - M.t - M.b);
   const AXES = {
@@ -25,8 +26,14 @@
       ticks: [
         [0.001, '$0.001'],
         [0.01, '$0.01'],
+        [0.03, '$0.03'],
         [0.1, '$0.10'],
+        [0.2, '$0.20'],
+        [0.3, '$0.30'],
+        [0.5, '$0.50'],
         [1, '$1.00'],
+        [2, '$2.00'],
+        [3, '$3.00'],
         [10, '$10']
       ],
       title: 'Total cost, log scale',
@@ -52,17 +59,59 @@
   } as const;
 
   const ax = $derived(AXES[kind]);
-  const range = $derived.by(() => {
-    const vals = rows.flatMap((r) => (r.std.mark == null ? [] : (ax.get(r) ?? [])));
-    return { lo: Math.min(...vals) / 1.5, hi: Math.max(...vals) * 1.5 };
+  const horizontal = $derived.by(() => {
+    const vals = rows.flatMap((r) => (r.std.cer == null ? [] : (ax.get(r) ?? [])));
+    const lo = vals.length ? Math.min(...vals) / 1.5 : 1;
+    const hi = vals.length ? Math.max(...vals) * 1.5 : 10;
+    const pixelsPerDecade = PW / Math.log10(hi / lo);
+    return {
+      ticks: ax.ticks.filter(([v]) => {
+        if (v < lo || v > hi) return false;
+        if (kind !== 'cost') return true;
+        if (pixelsPerDecade < 100) return Number.isInteger(Math.log10(v));
+        return pixelsPerDecade >= 300 || ![0.2, 0.5, 2].includes(v);
+      }),
+      fraction: (v: number) => Math.log10(v / lo) / Math.log10(hi / lo)
+    };
   });
-  const ticks = $derived(ax.ticks.filter(([v]) => v >= range.lo && v <= range.hi));
-  const Y = $derived((v: number) => M.t + ((100 - v) / 100) * PH);
-  const X = $derived(
-    (v: number) =>
-      M.l +
-      ((Math.log10(v) - Math.log10(range.lo)) / (Math.log10(range.hi) - Math.log10(range.lo))) * PW
-  );
+  const vertical = $derived.by(() => {
+    const rates = rows.flatMap((r) => r.std.cer ?? []);
+    const high = cerLimit ?? Math.max(1, ...rates);
+    const low = Math.min(cerLimit ? 0.015 : 0.01, ...rates);
+    if (low === 0) {
+      const cap = cerLimit ?? Math.ceil(high * 4) / 4;
+      return {
+        ticks: [0, 0.25, 0.5, 0.75, 1].map((n) => cap * n),
+        scale: 'linear',
+        fraction: (v: number) => v / cap
+      };
+    }
+    if (cerLimit) {
+      const floor = low >= 0.015 ? 0.015 : 10 ** Math.floor(Math.log10(low));
+      const ticks = [0.01, 0.015, 0.02, 0.025, 0.03, 0.04, 0.05].filter(
+        (v) => v > floor && v < high
+      );
+      return {
+        ticks: [floor, ...ticks, high],
+        scale: 'log',
+        fraction: (v: number) => Math.log10(v / floor) / Math.log10(high / floor)
+      };
+    }
+    const start = Math.floor(Math.log10(low));
+    const stop = Math.ceil(Math.log10(high));
+    const ticks: number[] = [];
+    for (let n = start; n < stop; n++) {
+      for (const v of [1, 2, 5]) ticks.push(v * 10 ** n);
+    }
+    ticks.push(10 ** stop);
+    return {
+      ticks,
+      scale: 'log',
+      fraction: (v: number) => (Math.log10(v) - start) / (stop - start)
+    };
+  });
+  const Y = (v: number) => M.t + (1 - vertical.fraction(v)) * PH;
+  const X = (v: number) => M.l + horizontal.fraction(v) * PW;
 
   interface Point {
     r: Row;
@@ -75,13 +124,13 @@
 
   const pts = $derived.by(() => {
     const list: Point[] = rows
-      .filter((r) => r.std.mark != null && ax.get(r) != null)
-      .map((r) => ({ r, x: X(ax.get(r)!), y: Y(r.std.mark!), front: false }))
-      .sort((a, b) => ax.get(a.r)! - ax.get(b.r)! || b.r.std.mark! - a.r.std.mark!);
-    let best = -1;
+      .filter((r) => r.std.cer != null && ax.get(r) != null)
+      .map((r) => ({ r, x: X(ax.get(r)!), y: Y(r.std.cer!), front: false }))
+      .sort((a, b) => ax.get(a.r)! - ax.get(b.r)! || a.r.std.cer! - b.r.std.cer!);
+    let best = Infinity;
     for (const p of list) {
-      p.front = p.r.std.mark! > best;
-      if (p.front) best = p.r.std.mark!;
+      p.front = p.r.std.cer! < best;
+      if (p.front) best = p.r.std.cer!;
     }
     return list;
   });
@@ -111,24 +160,24 @@
     l.replace(' 1017', '').replace('Nemotron 3.5 Super VL', 'Nemotron 3.5');
 
   const labels = $derived.by(() => {
-    const placed: Box[] = [{ x: M.l - 8, y: M.t - 26, w: 150, h: 16 }];
+    const placed: Box[] = [];
     if (line)
       front.forEach((a, k) => {
         const nx = k + 1 < front.length ? front[k + 1].x : W - M.r;
         placed.push({ x: a.x, y: a.y - 2, w: nx - a.x, h: 4 });
         if (k + 1 < front.length) {
           const b = front[k + 1];
-          placed.push({ x: b.x - 2, y: b.y, w: 4, h: a.y - b.y });
+          placed.push({ x: b.x - 2, y: a.y, w: 4, h: b.y - a.y });
         }
       });
     const dots = pts.map((p) => ({ p, x: p.x - 5, y: p.y - 5, w: 10, h: 10 }));
     const hit = (a: Box, b: Box) =>
       a.x < b.x + b.w + 2 && a.x + a.w + 2 > b.x && a.y < b.y + b.h + 1 && a.y + a.h + 1 > b.y;
     const inside = (b: Box) =>
-      b.x >= 2 && b.x + b.w <= W - 2 && b.y >= M.t - 6 && b.y + b.h <= M.t + PH + 2;
+      b.x >= M.l + 2 && b.x + b.w <= W - 2 && b.y >= M.t - 6 && b.y + b.h <= M.t + PH + 2;
     const tries: [number, number, 'start' | 'end' | 'middle'][] = [
-      [8, 4, 'start'],
-      [-8, 4, 'end'],
+      [12, 4, 'start'],
+      [-12, 4, 'end'],
       [7, -9, 'start'],
       [-7, -9, 'end'],
       [7, 17, 'start'],
@@ -141,12 +190,20 @@
       [-7, 29, 'end']
     ];
     const pinned = pin == null ? null : at.get(pin);
-    const wanted = [...front].sort((a, b) => b.r.std.mark! - a.r.std.mark!);
-    if (pinned && !pinned.front) wanted.unshift(pinned);
+    const wanted = (cerLimit ? pts : front)
+      .filter((p) => p !== pinned)
+      .sort((a, b) => a.r.std.cer! - b.r.std.cer!);
+    if (pinned) wanted.unshift(pinned);
     const out: { i: number; text: string; x: number; y: number; anchor: string }[] = [];
     for (const p of wanted) {
-      const text = shortName(p.r.m.label);
-      const w = text.length * 5.9 + 2;
+      let text = shortName(p.r.m.label);
+      if (cerLimit && W >= 900) text += ' · ' + pct(p.r.std.cer, 2);
+      if (cerLimit && W < 540)
+        text = text
+          .replace(/^(Gemini|GPT)[ -][\d.]+ /, '')
+          .replace(/ [\d.]+ \(/, ' (')
+          .replace('(medium)', '(med)');
+      const w = text.length * 6.5 + 4;
       const box = (dx: number, dy: number, a: string): Box => {
         const x = p.x + dx;
         return {
@@ -156,20 +213,14 @@
           h: 14
         };
       };
-      let chosen: [number, number, string] | null = null;
-      for (const strict of [true, false]) {
-        for (const [dx, dy, a] of tries) {
-          const b = box(dx, dy, a);
-          if (!inside(b) || placed.some((q) => hit(b, q))) continue;
-          if (strict && dots.some((q) => q.p !== p && hit(b, q))) continue;
-          placed.push(b);
-          chosen = [dx, dy, a];
-          break;
-        }
-        if (chosen) break;
+      for (const [dx, dy, anchor] of tries) {
+        const b = box(dx, dy, anchor);
+        if (!inside(b) || placed.some((q) => hit(b, q)) || dots.some((q) => q.p !== p && hit(b, q)))
+          continue;
+        placed.push(b);
+        out.push({ i: p.r.i, text, x: p.x + dx, y: p.y + dy, anchor });
+        break;
       }
-      if (chosen)
-        out.push({ i: p.r.i, text, x: p.x + chosen[0], y: p.y + chosen[1], anchor: chosen[2] });
     }
     return out;
   });
@@ -184,17 +235,26 @@
     height={H}
     viewBox="0 0 {W} {H}"
     role="group"
-    aria-label="Mean score against {kind} for each model"
+    aria-label="Mean character error rate against {kind}{cerLimit
+      ? ', up to ' + pct(cerLimit, 0) + ' CER'
+      : ''}"
   >
-    {#each [0, 25, 50, 75, 100] as v (v)}
+    {#each vertical.ticks as v (v)}
       <line class="gr" x1={M.l} x2={W - M.r} y1={Y(v)} y2={Y(v)} />
-      <text class="ax" x={M.l - 8} y={Y(v) + 4} text-anchor="end">{v}</text>
+      <text class="ax" x={M.l - 8} y={Y(v) + 4} text-anchor="end"
+        >{Number((100 * v).toPrecision(4))}%</text
+      >
     {/each}
-    {#each ticks as [v, t] (v)}
+    {#each horizontal.ticks as [v, t] (v)}
       <line class="gr" x1={X(v)} x2={X(v)} y1={M.t} y2={M.t + PH} />
       <text class="ax" x={X(v)} y={M.t + PH + 18} text-anchor="middle">{t}</text>
     {/each}
-    <text class="ax" x={M.l - 8} y={M.t - 14}>Mean score, higher is better</text>
+    <text class="ax" x={M.l - 8} y={M.t - 14}>Mean CER, {vertical.scale} scale</text>
+    {#if cerLimit && W >= 320}
+      <text class="ax" x={W - M.r} y={M.t - 14} text-anchor="end"
+        >{pts.length} configurations ≤ {pct(cerLimit, 0)}</text
+      >
+    {/if}
     <text class="ax hint" x={M.l} y={H - 8}>{ax.low}</text>
     <text class="ax" x={M.l + PW / 2} y={H - 8} text-anchor="middle">{ax.title}</text>
     <text class="ax hint" x={W - M.r} y={H - 8} text-anchor="end">{ax.high}</text>
@@ -232,7 +292,7 @@
         r="12"
         tabindex="0"
         role="button"
-        aria-label="{p.r.m.label}, {family(p.r.m)}: mean score {fmt1(p.r.std.mark)}, {amount(
+        aria-label="{p.r.m.label}, {family(p.r.m)}, mean CER {pct(p.r.std.cer, 2)}, {amount(
           p.r
         )} for all folios"
         onpointerenter={() => (hov = p.r.i)}
@@ -258,7 +318,7 @@
     >
       <b>{r.m.label}</b><br />
       {who(r.m)}{r.m.openWeights ? ', open weight' : ''}<br />
-      Mean score {fmt1(r.std.mark)}, {r.sat} of {total} run<br />
+      Mean CER {pct(r.std.cer, 2)}, {r.sat} of {total} run<br />
       {r.m.cost > 0 ? fmtCost(r.m.cost) : 'No cost recorded'}, {fmtTime(r.m.latency, true)}
     </div>
   {/if}
@@ -286,6 +346,11 @@
     font: 12px var(--f-ui);
   }
 
+  @media (max-width: 540px) {
+    .hint {
+      display: none;
+    }
+  }
   .hint {
     fill: var(--faint);
   }
@@ -309,7 +374,7 @@
 
   .step {
     fill: none;
-    stroke: var(--ink);
+    stroke: var(--accent);
     stroke-width: 1.5;
   }
 
@@ -353,6 +418,7 @@
   }
 
   .tip {
+    border-radius: 7px;
     width: 230px;
     white-space: normal;
   }

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 
-const resultsPath = resolve(process.cwd(), 'static/results.json');
+const resultsPath = resolve(process.cwd(), 'static/results-v2.json');
 const outDir = resolve(process.cwd(), 'static/site-data');
 const folioDir = resolve(outDir, 'folio');
 
@@ -56,7 +56,8 @@ const results = data.results ?? [];
 const models = configModels
   .map((m) => {
     const s = summaries[m.label] ?? {};
-    const thinking = /\((low|high|thinking|no thinking|multi-step)\)$/.exec(m.label)?.[1] ?? null;
+    const thinking =
+      /\((low|medium|high|thinking|no thinking|multi-step)\)$/.exec(m.label)?.[1] ?? null;
     const prefix = String(m.id ?? '').split(/[:/]/)[0];
     return {
       label: m.label,
