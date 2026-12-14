@@ -3,6 +3,7 @@
   import { TriiiceratopsViewer, type ViewerConfig, type ViewerState } from 'triiiceratops/svelte';
   import { definePlugin, svgIcon } from '@triiiceratops/plugin-sdk';
   import { mount, unmount, untrack } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import type { Sample } from '#lib/bench.js';
   import { folioManifest, canvasId } from '#lib/iiif.js';
   import { theme } from '#lib/theme.svelte.js';
@@ -63,7 +64,11 @@
       showCollection: false
     },
     rightPanelWidth: 'clamp(350px, 31vw, 545px)',
-    gallery: { open: false, size: 184 },
+    gallery: {
+      open: !new MediaQuery('max-width: 800px').current,
+      dockPosition: 'bottom',
+      size: 184
+    },
     plugins: { transcription: { position: 'right', open: true } }
   };
   const plugins = [
