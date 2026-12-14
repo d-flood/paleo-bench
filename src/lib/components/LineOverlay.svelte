@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { ViewerState } from 'triiiceratops/svelte';
+  import type { WordDifferences } from '#lib/align.js';
   import type { Sample } from '#lib/bench.js';
   import { canvasId } from '#lib/iiif.js';
   import { lineAt, lineRegions, type LineRegion } from '#lib/regions.js';
@@ -10,6 +11,7 @@
     sample,
     active,
     errors,
+    differences,
     visible,
     select
   }: {
@@ -17,6 +19,7 @@
     sample: Sample;
     active: number;
     errors: boolean[];
+    differences: (WordDifferences | null)[];
     visible: boolean;
     select: (index: number) => void;
   } = $props();
@@ -25,6 +28,20 @@
   let scale = $state(0);
   let overlay: SVGSVGElement;
   const selected = $derived(regions[active]);
+
+  function lineTransform({ x, y, rise, width }: LineRegion) {
+    return `translate(${x} ${y - rise / 2}) skewY(${(Math.atan(rise / width) * 180) / Math.PI})`;
+  }
+
+  function marks(line: LineRegion, diff: WordDifferences) {
+    const edges = line.wordEdges;
+    const paths = diff.words.map((i) => `M${edges[i]} 0H${edges[i + 1]}`);
+    for (const i of diff.gaps) {
+      const size = Math.min(4 / scale, line.height / 4);
+      paths.push(`M${edges[i] - size} 0l${size} ${-size}l${size} ${size}`);
+    }
+    return paths.join(' ');
+  }
 
   function focusLine(state: ViewerState, line: LineRegion) {
     const { x, y, width, height } = line;
@@ -112,19 +129,23 @@
   {#if visible && scale && selected}
     <g {transform}>
       {#key active}
-        {@const { x, y, width, height, rise } = selected}
-        <g
-          class="outline"
-          transform="translate({x} {y - rise / 2}) skewY({(Math.atan(rise / width) * 180) /
-            Math.PI})"
-        >
-          <rect {width} {height} vector-effect="non-scaling-stroke" pathLength="1" />
-          <rect {width} {height} vector-effect="non-scaling-stroke" pathLength="1" />
+        {@const { width, height } = selected}
+        <g class="outline" transform={lineTransform(selected)}>
+          <rect {width} {height} vector-effect="non-scaling-stroke" />
+          <rect {width} {height} vector-effect="non-scaling-stroke" />
         </g>
       {/key}
       {#each regions as line, i (i)}
         {#if (errors[i] && line.height * scale >= 22) || active === i}
           {@const sign = line.labelLeft ? -1 : 1}
+          {@const diff = differences[i]}
+          {#if diff && line.wordEdges.length === diff.count + 1}
+            {@const d = marks(line, diff)}
+            <g class="difference" transform="{lineTransform(line)} translate(0 {line.height})">
+              <path {d} vector-effect="non-scaling-stroke" />
+              <path {d} vector-effect="non-scaling-stroke" />
+            </g>
+          {/if}
           <text
             class:active={i === active}
             x={line.x + (line.labelLeft ? 0 : line.width) + (sign * 15) / scale}
@@ -146,27 +167,38 @@
     height: 100%;
     pointer-events: none;
   }
-  .outline rect {
+  .outline rect,
+  .difference path {
     fill: none;
+    stroke-linejoin: round;
+  }
+  .outline rect {
     stroke: #162416;
     stroke-width: 3.5;
-    stroke-linejoin: round;
   }
   .outline rect + rect {
     stroke: #d5f496;
     stroke-width: 1.8;
   }
+  .difference path {
+    stroke: #401e15;
+    stroke-width: 4;
+    stroke-linecap: round;
+  }
+  .difference path + path {
+    stroke: #ff9977;
+    stroke-width: 2.4;
+  }
   @media (prefers-reduced-motion: no-preference) {
-    .outline rect {
-      stroke-dasharray: 1;
-      animation: trace 0.45s ease-out;
+    .outline {
+      animation: reveal 0.3s ease-out;
     }
-    @keyframes trace {
+    @keyframes reveal {
       from {
-        stroke-dashoffset: 1;
+        opacity: 0.4;
       }
       to {
-        stroke-dashoffset: 0;
+        opacity: 1;
       }
     }
   }

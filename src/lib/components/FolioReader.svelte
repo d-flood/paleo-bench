@@ -4,7 +4,7 @@
   import CaretRightIcon from 'phosphor-svelte/lib/CaretRightIcon';
   import EyeIcon from 'phosphor-svelte/lib/EyeIcon';
   import EyeSlashIcon from 'phosphor-svelte/lib/EyeSlashIcon';
-  import { compareLines, type CharPart } from '#lib/align.js';
+  import { compareLines, wordDifferences, type CharPart } from '#lib/align.js';
   import { loadFolio, type Sample, type Folio } from '#lib/bench.js';
 
   let { sample, label }: { sample: Sample; label: string } = $props();
@@ -35,13 +35,18 @@
   const comparison = $derived(compareLines(folio?.gt ?? '', output ?? ''));
   const lines = $derived(comparison.lines);
   const errors = $derived(lines.map((l) => !!l.changes));
+  const differences = $derived(
+    mode === 'Differences' && output !== undefined
+      ? lines.map((line) => (line.changes ? wordDifferences(line.parts) : null))
+      : []
+  );
   let active = $derived(folio ? untrack(() => Math.max(0, errors.indexOf(true))) : -1);
   const raw = $derived(comparison.approximate && mode === 'Model');
   const columnBreak = $derived(comparison.columnBreak);
   const number = (n: number) => String(n + 1).padStart(2, '0');
 
   export function annotations() {
-    return { active, errors, visible };
+    return { active, errors, visible, differences };
   }
 
   export function select(index: number) {
@@ -118,6 +123,11 @@
         >{/if}
       <span>{errors.filter(Boolean).length} of {lines.length} lines differ</span>
     </div>
+    {#if visible && differences.some(Boolean)}
+      <p class="notice">
+        Underlines mark differing words. Carets mark gaps. Positions are approximate.
+      </p>
+    {/if}
     {#if comparison.approximate}
       <p class="notice">
         Line breaks differ. Alignment is approximate. Model shows the original output.

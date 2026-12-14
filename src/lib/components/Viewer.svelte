@@ -108,6 +108,9 @@
                   get errors() {
                     return panel.annotations().errors;
                   },
+                  get differences() {
+                    return panel.annotations().differences;
+                  },
                   get visible() {
                     return panel.annotations().visible;
                   },
