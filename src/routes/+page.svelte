@@ -13,6 +13,7 @@
     fmt1,
     fmtCost,
     fmtTime,
+    mean,
     pct,
     rank,
     scriptHash,
@@ -60,8 +61,48 @@
   const v = (r: Row) => (st.zero ? r.zero : r.std);
   const firstPaper = $derived(Math.max(0, data.summary.samples.findIndex(inKind)));
   const href = (r: Row) => resolve('transcriptions') + scriptHash(r, firstPaper);
-  const costPerImage = (r: Row) =>
-    r.m.cost > 0 && r.attempted > 0 ? r.m.cost / r.attempted : null;
+  const costPerImage = (r: Row) => {
+    const costs = r.res.flatMap((res) => (res?.cost != null && res.cost > 0 ? [res.cost] : []));
+    if (costs.length) return mean(costs);
+    return r.m.cost > 0 && r.attempted > 0 ? r.m.cost / r.attempted : null;
+  };
+  const timePerImage = (r: Row) =>
+    mean(r.res.flatMap((res) => (res?.latency != null ? [res.latency] : [])));
+
+  const highlights = $derived.by(() => {
+    const ok = rows
+      .filter((r) => v(r).mark != null)
+      .sort(
+        (a, b) =>
+          v(b).mark! - v(a).mark! ||
+          (v(a).cer ?? 1) - (v(b).cer ?? 1) ||
+          a.m.label.localeCompare(b.m.label)
+      );
+    const top = ok[0] ?? null;
+    const topMark = top ? v(top).mark! : 0;
+    const nearTop = top ? ok.filter((r) => v(r).mark! >= topMark - 1) : [];
+    const bestValue =
+      nearTop
+        .filter((r) => costPerImage(r) != null)
+        .sort(
+          (a, b) => costPerImage(a)! - costPerImage(b)! || (v(a).cer ?? 1) - (v(b).cer ?? 1)
+        )[0] ?? null;
+    const fastest =
+      nearTop
+        .filter((r) => timePerImage(r) != null)
+        .sort(
+          (a, b) => timePerImage(a)! - timePerImage(b)! || (v(a).cer ?? 1) - (v(b).cer ?? 1)
+        )[0] ?? null;
+    const threshold = topMark >= 95 ? 95 : topMark >= 90 ? 90 : 80;
+    const aboveThreshold = ok.filter((r) => v(r).mark! >= threshold).length;
+    const colourCount = samples.filter((s) => !s.microfilm).length;
+    const microCount = samples.filter((s) => s.microfilm).length;
+    const folioMix =
+      colourCount && microCount
+        ? `${colourCount} colour · ${microCount} microfilm`
+        : `${samples.length} ${colourCount ? 'colour' : 'microfilm'} folio${samples.length === 1 ? '' : 's'}`;
+    return { top, bestValue, fastest, threshold, aboveThreshold, folioMix };
+  });
 
   const COLS = [
     { k: 'pos', name: 'Position', cls: 'pos' },
@@ -140,7 +181,45 @@
 />
 
 <section class="lead">
-  <h1>Results</h1>
+  <h1>{data.summary.groups.join(' and ')} transcription</h1>
+  {#if highlights.top}
+    <dl aria-label="Benchmark highlights">
+      <div>
+        <dt>Top score</dt>
+        <dd>
+          {fmt1(v(highlights.top).mark)}<span class="unit">{pct(v(highlights.top).cer)} CER</span>
+        </dd>
+        <dd class="sub">
+          <a href={href(highlights.top)}>{highlights.top.m.label}</a>
+        </dd>
+      </div>
+      {#if highlights.bestValue}
+        <div>
+          <dt title="Cheapest model within 1 point of the top score">Best value</dt>
+          <dd>{fmtCost(costPerImage(highlights.bestValue))}<span class="unit">/img</span></dd>
+          <dd class="sub">
+            <a href={href(highlights.bestValue)}>{highlights.bestValue.m.label}</a>
+            <span class="meta">· {fmt1(v(highlights.bestValue).mark)}</span>
+          </dd>
+        </div>
+      {/if}
+      {#if highlights.fastest}
+        <div>
+          <dt title="Fastest model within 1 point of the top score">Fastest near top</dt>
+          <dd>{fmtTime(timePerImage(highlights.fastest))}<span class="unit">/img</span></dd>
+          <dd class="sub">
+            <a href={href(highlights.fastest)}>{highlights.fastest.m.label}</a>
+            <span class="meta">· {fmt1(v(highlights.fastest).mark)}</span>
+          </dd>
+        </div>
+      {/if}
+      <div>
+        <dt>Score {highlights.threshold}+</dt>
+        <dd>{highlights.aboveThreshold}<span class="unit">of {rows.length}</span></dd>
+        <dd class="sub">{highlights.folioMix}</dd>
+      </div>
+    </dl>
+  {/if}
 </section>
 
 <div class="controls" role="group" aria-label="Filter the models">
@@ -259,6 +338,104 @@
 </p>
 
 <style>
+  .lead {
+    max-width: none;
+    margin-bottom: 18px;
+  }
+  .lead h1 {
+    margin: 0;
+  }
+  dl {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 16px 0 0;
+    border-block: 1px solid var(--edge);
+    padding: 16px 0;
+  }
+  dl div {
+    min-width: 0;
+  }
+  dl div:not(:last-child) {
+    padding-right: 16px;
+  }
+  dl div + div {
+    border-left: 1px solid var(--edge);
+    padding-left: clamp(16px, 2.5vw, 36px);
+  }
+  dt {
+    color: var(--pencil);
+    font: 500 0.72rem var(--f-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  dd {
+    font-size: clamp(1.35rem, 2.1vw, 2rem);
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    margin: 4px 0 0;
+  }
+  .unit {
+    font-size: 0.85rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--pencil);
+    margin-left: 0.35rem;
+  }
+  dd.sub {
+    font-size: 0.84rem;
+    font-weight: 400;
+    letter-spacing: 0;
+    line-height: 1.35;
+    color: var(--pencil);
+    margin: 4px 0 0;
+  }
+  dd.sub a {
+    color: var(--ink);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  dd.sub a:hover {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .meta {
+    white-space: nowrap;
+  }
+  @media (max-width: 760px) {
+    .lead {
+      margin-bottom: 14px;
+    }
+    dl {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 14px;
+      padding: 12px 0;
+      margin-top: 12px;
+    }
+    dl div:nth-child(odd) {
+      border-left: 0;
+      padding-left: 0;
+      padding-right: 12px;
+    }
+    dl div:nth-child(even) {
+      padding-left: 14px;
+      padding-right: 0;
+    }
+    dt {
+      font-size: 0.66rem;
+      letter-spacing: 0.02em;
+    }
+    .unit {
+      font-size: 0.75rem;
+      margin-left: 0.25rem;
+    }
+    dd.sub {
+      font-size: 0.78rem;
+    }
+  }
+
   .search {
     position: relative;
     display: flex;

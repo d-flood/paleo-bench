@@ -1,0 +1,215 @@
+[bench]
+name = "Paleo Benchmark v2"
+output = "static/results-v2.json"
+max_concurrency = 3
+
+[bench.provider_cooldown_seconds]
+anthropic = 10
+openai = 10
+google = 10
+openrouter = 10
+
+[prompts]
+system = "Return only the transcription as plain text."
+user = """
+Transcribe only the main Byzantine Greek text block. Include rubrics and
+headings within it, even inline. Exclude margins, running titles and page numbers.
+
+Copy each manuscript line onto one line, even when it splits a word.
+Keep the scribe's spelling and abbreviations, including apparent errors.
+A reading may end mid-verse. Never supply words from memory.
+Omit diacritics and punctuation. Use ς at word endings.
+For visible corrections, give both whole words as {original / correction}.
+
+Read down each column in order. For multiple columns only, label each
+"Column 1", "Column 2", etc. with a blank line between label and text.
+"""
+
+[[models]]
+id = "anthropic:claude-opus-5-5"
+label = "Opus 5.5 (low)"
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "anthropic:claude-sonnet-5-5"
+label = "Sonnet 5.5 (low)"
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "anthropic:claude-haiku-5-5"
+label = "Haiku 5.5 (low)"
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "openai-chat:gpt-6-luna"
+label = "GPT-6 Luna (low)"
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "anthropic:claude-opus-5-5"
+label = "Opus 5.5 (high)"
+max_tokens = 16000
+timeout = 600
+thinking = "high"
+
+[[models]]
+id = "anthropic:claude-sonnet-5-5"
+label = "Sonnet 5.5 (high)"
+max_tokens = 16000
+timeout = 600
+thinking = "high"
+
+[[models]]
+id = "anthropic:claude-haiku-5-5"
+label = "Haiku 5.5 (high)"
+max_tokens = 16000
+timeout = 600
+thinking = "high"
+
+[[models]]
+id = "openai-chat:gpt-6-luna"
+label = "GPT-6 Luna (high)"
+max_tokens = 16000
+timeout = 600
+thinking = "high"
+
+[[models]]
+id = "openai-chat:gpt-6.3-astra"
+label = "GPT-6.3 Astra (low)"
+input_token_cost = 0.000008000000
+output_token_cost = 0.000040000000
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "openai-chat:gpt-6.3-astra"
+label = "GPT-6.3 Astra (high)"
+input_token_cost = 0.000008000000
+output_token_cost = 0.000040000000
+max_tokens = 16000
+timeout = 600
+thinking = "high"
+
+[[models]]
+id = "openai-chat:gpt-6.2-sol"
+label = "GPT-6.2 Sol (low)"
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "openai-chat:gpt-6.2-sol"
+label = "GPT-6.2 Sol (high)"
+max_tokens = 16000
+timeout = 600
+thinking = "high"
+
+[[models]]
+id = "anthropic:claude-fable-5-2"
+label = "Fable 5.2 (low)"
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "anthropic:claude-fable-5-2"
+label = "Fable 5.2 (high)"
+max_tokens = 16000
+timeout = 600
+thinking = "high"
+
+[[models]]
+id = "google:gemini-4-carbon"
+label = "Gemini 4 Carbon (low)"
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "google:gemini-4-carbon"
+label = "Gemini 4 Carbon (medium)"
+max_tokens = 65536
+timeout = 1200
+thinking = "medium"
+
+[[models]]
+id = "google:gemini-4-neon"
+label = "Gemini 4 Neon (low)"
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "google:gemini-4-neon"
+label = "Gemini 4 Neon (medium)"
+max_tokens = 65536
+timeout = 600
+thinking = "medium"
+
+[[models]]
+id = "google:gemini-4-hydrogen"
+label = "Gemini 4 Hydrogen (low)"
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "google:gemini-4-hydrogen"
+label = "Gemini 4 Hydrogen (medium)"
+max_tokens = 65536
+timeout = 600
+thinking = "medium"
+
+[[groups]]
+name = "Byzantine Greek"
+
+[[groups.samples]]
+label = "GA 2523, 190r, Rom 5:18–6:13"
+image = "https://collections.csntm.org/image-service/iiif/MNTGRCGA2523/default/M_NT_GRC_GA2523_0190a/M_NT_GRC_GA2523_0190a/info.json"
+ground_truth = "data/grk_byz/GA2523_190r.txt"
+
+[[groups.samples]]
+label = "GA 2523, 195v, Rom 12:1–17"
+image = "https://collections.csntm.org/image-service/iiif/MNTGRCGA2523/default/M_NT_GRC_GA2523_0195b/M_NT_GRC_GA2523_0195b/info.json"
+ground_truth = "data/grk_byz/GA2523_195v.txt"
+
+[[groups.samples]]
+label = "GA L60, 64r, Rom 12:9–19"
+image = "https://collections.csntm.org/image-service/iiif/MNTGRCL60/default/M_NT_GRC_L60_0139/M_NT_GRC_L60_0139/info.json"
+ground_truth = "data/grk_byz/GAL60_64r.txt"
+lectionary = true
+
+[[groups.samples]]
+label = "GA L587, p. 66, Rom 1:16–25"
+image = "https://collections.csntm.org/image-service/iiif/MNTGRCL587/default/M_NT_GRC_L587_0033b/M_NT_GRC_L587_0033b/info.json"
+ground_truth = "data/grk_byz/GAL587_p66.txt"
+lectionary = true
+
+[[groups.samples]]
+label = "GA L2010, 40v, Rom 14:17–18, 15:7–15"
+image = "https://collections.csntm.org/image-service/iiif/MNTGRCL2010/default/M_NT_GRC_L2010_0040b/M_NT_GRC_L2010_0040b/info.json"
+ground_truth = "data/grk_byz/GAL2010_40v.txt"
+lectionary = true
+
+[[groups.samples]]
+label = "GA 1, 72v, Rom 1:2–18"
+image = "https://collections.csntm.org/image-service/iiif/MNTGRCGA1/default/M_NT_GRC_GA1_0080/M_NT_GRC_GA1_0080/info.json"
+ground_truth = "data/grk_byz/GA1_72v.txt"
+side = "verso"
+microfilm = true
+
+[[groups.samples]]
+label = "GA 1, 73r, Rom 1:2–18"
+image = "https://collections.csntm.org/image-service/iiif/MNTGRCGA1/default/M_NT_GRC_GA1_0080/M_NT_GRC_GA1_0080/info.json"
+ground_truth = "data/grk_byz/GA1_73r.txt"
+side = "recto"
+microfilm = true

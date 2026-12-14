@@ -1,7 +1,7 @@
 import { asset } from '$app/paths';
 import type { AssetPath } from '$app/types';
 
-export type Thinking = 'low' | 'high' | 'thinking' | 'no thinking' | 'multi-step' | null;
+export type Thinking = 'low' | 'medium' | 'high' | 'thinking' | 'no thinking' | 'multi-step' | null;
 
 export interface Model {
   label: string;
@@ -85,6 +85,7 @@ export const familyColor = (f: string) => `var(--fam-${f.toLowerCase().replace('
 
 const THINK: Record<string, string> = {
   low: 'low thinking',
+  medium: 'medium thinking',
   high: 'high thinking',
   thinking: 'thinking on',
   'no thinking': 'thinking off',
@@ -115,7 +116,8 @@ export function median(a: number[]): number | null {
 
 export const fmt1 = (v: number | null) => (v == null ? '–' : (Math.round(v * 10) / 10).toFixed(1));
 export const fmt0 = (v: number | null) => (v == null ? '–' : String(Math.round(v)));
-export const pct = (c: number | null) => (c == null ? '–' : (c * 100).toFixed(1) + '%');
+export const pct = (c: number | null | undefined, digits = 1) =>
+  c == null ? '–' : (c * 100).toFixed(digits) + '%';
 
 export function fmtCost(c: number | null | undefined): string {
   if (!c || c <= 0) return 'no cost recorded';
@@ -141,7 +143,6 @@ export function fmtTime(s: number | null | undefined, long = false): string {
 }
 
 export const passage = (s: Sample) => s.passage.replace(/^Rom\b/, 'Romans');
-export const paperName = (s: Sample) => [s.ms, s.folio, passage(s)].filter(Boolean).join(', ');
 export const who = (m: Model) =>
   `${m.provider}, ${(m.thinking && THINK[m.thinking]) ?? 'default settings'}`;
 
@@ -254,3 +255,21 @@ export const store = {
     }
   }
 };
+
+export function rankFolio(rows: Row[], index: number) {
+  const sorted = rows
+    .map((row) => {
+      const result = row.res[index];
+      const accuracy = result?.cer == null || result.error ? null : Math.max(0, 1 - result.cer);
+      return { row, result, accuracy };
+    })
+    .sort(
+      (a, b) =>
+        (b.accuracy ?? -1) - (a.accuracy ?? -1) || a.row.m.label.localeCompare(b.row.m.label)
+    );
+  let rank = 1;
+  return sorted.map((entry, i) => {
+    if (i && entry.accuracy !== sorted[i - 1].accuracy) rank = i + 1;
+    return { ...entry, rank: entry.accuracy == null ? null : rank };
+  });
+}

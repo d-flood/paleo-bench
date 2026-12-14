@@ -208,6 +208,28 @@ timeout = 600
 thinking = "high"
 
 [[models]]
+id = "google:gemini-4-carbon"
+label = "Gemini 4 Carbon (low)"
+max_tokens = 16000
+timeout = 600
+thinking = "low"
+
+[[models]]
+id = "google:gemini-4-carbon"
+label = "Gemini 4 Carbon (medium)"
+max_tokens = 65536
+timeout = 1200
+thinking = "medium"
+
+[[models]]
+id = "google:gemini-4-carbon"
+label = "Gemini 4 Carbon (multi-step)"
+max_tokens = 65536
+timeout = 1200
+thinking = "low"
+pipeline = { checks = 3, votes = 2, check_thinking = "medium" }
+
+[[models]]
 id = "google:gemini-4-neon"
 label = "Gemini 4 Neon (low)"
 max_tokens = 16000
@@ -216,10 +238,18 @@ thinking = "low"
 
 [[models]]
 id = "google:gemini-4-neon"
-label = "Gemini 4 Neon (high)"
-max_tokens = 16000
+label = "Gemini 4 Neon (medium)"
+max_tokens = 65536
 timeout = 600
-thinking = "high"
+thinking = "medium"
+
+[[models]]
+id = "google:gemini-4-neon"
+label = "Gemini 4 Neon (multi-step)"
+max_tokens = 65536
+timeout = 600
+thinking = "low"
+pipeline = { checks = 3, votes = 2, check_thinking = "medium" }
 
 [[models]]
 id = "google:gemini-4-hydrogen"
@@ -230,10 +260,10 @@ thinking = "low"
 
 [[models]]
 id = "google:gemini-4-hydrogen"
-label = "Gemini 4 Hydrogen (high)"
-max_tokens = 16000
+label = "Gemini 4 Hydrogen (medium)"
+max_tokens = 65536
 timeout = 600
-thinking = "high"
+thinking = "medium"
 
 [[models]]
 id = "openrouter:qwen/qwen3.8-27b"

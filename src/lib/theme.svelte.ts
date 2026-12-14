@@ -2,8 +2,8 @@ export type ThemePref = 'system' | 'light' | 'dark';
 
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
-let pref = $state<ThemePref>('system');
-let current = $state<'light' | 'dark'>('light');
+let pref = $state<ThemePref>('dark');
+let current = $state<'light' | 'dark'>('dark');
 
 function apply() {
   current = pref === 'system' ? (matchMedia(DARK_QUERY).matches ? 'dark' : 'light') : pref;
@@ -21,17 +21,19 @@ export const theme = {
 
   init() {
     const stored = localStorage.getItem('theme');
-    pref = stored === 'light' || stored === 'dark' ? stored : 'system';
+    pref = stored === 'light' || stored === 'system' ? stored : 'dark';
     apply();
-    matchMedia(DARK_QUERY).addEventListener('change', () => {
+    const media = matchMedia(DARK_QUERY);
+    const sync = () => {
       if (pref === 'system') apply();
-    });
+    };
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
   },
 
   set(next: ThemePref) {
     pref = next;
-    if (next === 'system') localStorage.removeItem('theme');
-    else localStorage.setItem('theme', next);
+    localStorage.setItem('theme', next);
     apply();
   }
 };
