@@ -32,8 +32,9 @@
     page.url.pathname.replace(/\/$/, '') === href.replace(/\/$/, '');
   const wide = $derived(current(resolve('transcriptions')));
 
+  const cardImage = $derived(new URL(asset('og.png') + '?v=2', page.url.href).href);
   const CARD_ALT =
-    'Paleo Bench: a Greek manuscript transcription marked in red pen, with a circled score';
+    'Paleo Bench asks how well AI can read Byzantine Greek manuscripts. For the underlined word in GA 2523, folio 190r, the model reads ζησομεν and the committee reads ζησωμεν.';
 
   const THEMES: { pref: ThemePref; name: string; icon: typeof SunIcon }[] = [
     { pref: 'system', name: 'System', icon: MonitorIcon },
@@ -61,12 +62,13 @@
   <meta name="author" content="David A. Flood" />
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Paleo Bench" />
-  <meta property="og:image" content={new URL(asset('og.png'), page.url.href).href} />
+  <meta property="og:image" content={cardImage} />
   <meta property="og:image:type" content="image/png" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content={CARD_ALT} />
   <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content={cardImage} />
   <meta name="twitter:image:alt" content={CARD_ALT} />
 </svelte:head>
 
